@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Minha Saúde" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>Minha Saúde — Controle Pessoal</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #0f766e;
+      --primary-foreground: #ffffff;
+      --link: #0f766e;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0f172a;
+        --card: #1e293b;
+        --border: #334155;
+        --card-border: #334155;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --primary: #14b8a6;
+        --primary-foreground: #042f2e;
+        --link: #2dd4bf;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div class="max-w-4xl mx-auto px-4 py-5 sm:px-6 sm:py-6 space-y-5">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--foreground)]">Minha Saúde</h1>
+        <p id="today-label" class="text-xs text-[var(--muted-foreground)] mt-0.5"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-export" type="button" title="Exportar backup JSON"
+          class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
+          Backup
+        </button>
+        <button id="btn-add-med" type="button"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer flex items-center gap-1.5">
+          <span>+</span>
+          <span>Novo remédio</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary KPIs -->
+    <section class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="summary-cards">
+      <!-- Populated by JS -->
+    </section>
+
+    <!-- Low Stock Alert Banner (only shown when there are low/critical meds) -->
+    <div id="alert-banner" class="hidden rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 sm:p-4">
+      <!-- Populated by JS -->
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex items-center gap-1 overflow-x-auto no-scrollbar border-b border-[var(--border)]" role="tablist">
+      <button type="button" data-tab="dashboard" class="tab-btn whitespace-nowrap px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition cursor-pointer">
+        Início
+      </button>
+      <button type="button" data-tab="hoje" class="tab-btn whitespace-nowrap px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition cursor-pointer">
+        Horários de hoje
+      </button>
+      <button type="button" data-tab="estoque" class="tab-btn whitespace-nowrap px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition cursor-pointer">
+        Meus remédios &amp; Estoque
+      </button>
+      <button type="button" data-tab="reposicao" class="tab-btn whitespace-nowrap px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition cursor-pointer">
+        Reposição
+      </button>
+      <button type="button" data-tab="receitas" class="tab-btn whitespace-nowrap px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition cursor-pointer">
+        Receitas
+      </button>
+      <button type="button" data-tab="cirurgias" class="tab-btn whitespace-nowrap px-3.5 py-2.5 text-xs sm:text-sm font-medium border-b-2 transition cursor-pointer">
+        Cirurgias
+      </button>
+    </nav>
+
+    <!-- Main Tab Content -->
+    <main id="tab-content" class="space-y-4">
+      <!-- Populated by JS -->
+    </main>
+
+    <!-- Footer hint -->
+    <footer class="pt-4 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+      <span>Seus dados ficam salvos localmente neste navegador.</span>
+      <div class="flex items-center gap-3">
+        <label class="cursor-pointer hover:text-[var(--foreground)] transition">
+          Restaurar backup
+          <input id="input-import" type="file" accept="application/json" class="hidden" />
+        </label>
+        <button id="btn-reset-demo" type="button" class="hover:text-[var(--foreground)] transition cursor-pointer">
+          Restaurar exemplos
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modal: Add / Edit Medication -->
+  <div id="modal-med" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
+    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+        <h2 id="modal-med-title" class="text-base font-semibold text-[var(--foreground)]">Adicionar remédio</h2>
+        <button type="button" id="btn-close-med" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <form id="form-med" class="space-y-3.5">
+        <input type="hidden" id="med-id" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label for="med-name" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Nome do remédio *</label>
+            <input id="med-name" type="text" required placeholder="Ex: Losartana Potássica"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+
+          <div>
+            <label for="med-mg" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Miligramagem / Concentração *</label>
+            <input id="med-mg" type="text" required placeholder="Ex: 50 mg"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+
+          <div>
+            <label for="med-unit" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Unidade</label>
+            <select id="med-unit"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+              <option value="comp.">Comprimido(s)</option>
+              <option value="cáps.">Cápsula(s)</option>
+              <option value="gotas">Gotas</option>
+              <option value="mL">mL</option>
+              <option value="sachê">Sachê(s)</option>
+              <option value="jato">Jato(s)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="med-stock" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Estoque atual *</label>
+            <input id="med-stock" type="number" min="0" step="0.5" required placeholder="30"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="med-dose" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Qtd. por vez *</label>
+            <input id="med-dose" type="number" min="0.5" step="0.5" required value="1"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="med-alert-days" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Avisar com (dias)</label>
+            <input id="med-alert-days" type="number" min="1" max="60" value="7"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+
+        <div>
+          <label for="med-times" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Horários (separados por vírgula) *</label>
+          <input id="med-times" type="text" required placeholder="Ex: 08:00, 20:00"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          <p class="text-xs text-[var(--muted-foreground)] mt-1">Use o formato 24h, como 07:30, 13:00, 21:00.</p>
+        </div>
+
+        <div>
+          <label for="med-notes" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Observações (opcional)</label>
+          <input id="med-notes" type="text" placeholder="Ex: Tomar em jejum / Após o almoço"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+          <button type="button" id="btn-cancel-med"
+            class="px-4 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-transparent text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+            Salvar remédio
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Refill -->
+  <div id="modal-refill" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
+    <div class="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+        <h2 class="text-base font-semibold text-[var(--foreground)]">Registrar reposição</h2>
+        <button type="button" id="btn-close-refill" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <form id="form-refill" class="space-y-3.5">
+        <input type="hidden" id="refill-med-id" />
+        <div>
+          <p id="refill-med-label" class="text-sm font-medium text-[var(--foreground)]"></p>
+          <p id="refill-current-stock" class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums"></p>
+        </div>
+
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" data-qty="15" class="quick-qty px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--background)] hover:opacity-80 cursor-pointer tabular-nums">+15</button>
+          <button type="button" data-qty="30" class="quick-qty px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--background)] hover:opacity-80 cursor-pointer tabular-nums">+30</button>
+          <button type="button" data-qty="60" class="quick-qty px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--background)] hover:opacity-80 cursor-pointer tabular-nums">+60</button>
+          <button type="button" data-qty="90" class="quick-qty px-2.5 py-1 rounded-md text-xs border border-[var(--border)] bg-[var(--background)] hover:opacity-80 cursor-pointer tabular-nums">+90</button>
+        </div>
+
+        <div>
+          <label for="refill-qty" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Quantidade adicionada *</label>
+          <input id="refill-qty" type="number" min="1" step="0.5" required value="30"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div>
+          <label for="refill-note" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Observação (opcional)</label>
+          <input id="refill-note" type="text" placeholder="Ex: 1 caixa (farmácia)"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+          <button type="button" id="btn-cancel-refill"
+            class="px-4 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-transparent text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+            Adicionar ao estoque
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add Prescription -->
+  <div id="modal-rx" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
+    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+        <h2 class="text-base font-semibold text-[var(--foreground)]">Guardar receita original</h2>
+        <button type="button" id="btn-close-rx" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <form id="form-rx" class="space-y-3.5">
+        <div>
+          <label for="rx-title" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Título / Médico *</label>
+          <input id="rx-title" type="text" required placeholder="Ex: Receita Cardiologia — Dr. Carlos"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="rx-date" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Data da receita *</label>
+            <input id="rx-date" type="date" required
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="rx-expires" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Validade (opcional)</label>
+            <input id="rx-expires" type="date"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+
+        <div>
+          <label for="rx-file" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Foto ou PDF da receita *</label>
+          <input id="rx-file" type="file" accept="image/*,application/pdf" required
+            class="w-full px-3 py-2 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] cursor-pointer file:mr-3 file:py-1 file:px-2.5 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-[var(--primary)] file:text-[var(--primary-foreground)]" />
+          <p class="text-xs text-[var(--muted-foreground)] mt-1">Aceita imagem (JPG, PNG, WebP) ou PDF. Recomendado até 2 MB.</p>
+        </div>
+
+        <div>
+          <span class="block text-xs font-medium text-[var(--muted-foreground)] mb-1.5">Vincular a remédios (opcional)</span>
+          <div id="rx-med-links" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div>
+          <label for="rx-notes" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Observações (opcional)</label>
+          <input id="rx-notes" type="text" placeholder="Ex: Receita de uso contínuo / 2 vias"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+          <button type="button" id="btn-cancel-rx"
+            class="px-4 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-transparent text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+            Salvar receita
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: View Prescription -->
+  <div id="modal-rx-view" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/60">
+    <div class="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-xl overflow-hidden">
+      <div class="px-5 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h2 id="rx-view-title" class="text-sm sm:text-base font-semibold text-[var(--foreground)] truncate"></h2>
+          <p id="rx-view-meta" class="text-xs text-[var(--muted-foreground)]"></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <a id="rx-view-download" download
+            class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80">
+            Baixar
+          </a>
+          <button type="button" id="btn-close-rx-view" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div id="rx-view-body" class="flex-1 overflow-auto p-4 bg-[var(--background)] flex items-center justify-center min-h-[240px]"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Surgery -->
+  <div id="modal-surgery" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
+    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+        <h2 id="modal-surgery-title" class="text-base font-semibold text-[var(--foreground)]">Adicionar cirurgia</h2>
+        <button type="button" id="btn-close-surgery" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <form id="form-surgery" class="space-y-3.5">
+        <input type="hidden" id="surgery-id" />
+
+        <div>
+          <label for="surgery-name" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Cirurgia / Procedimento *</label>
+          <input id="surgery-name" type="text" required placeholder="Ex: Apendicectomia"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="surgery-date" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Data da cirurgia *</label>
+            <input id="surgery-date" type="date" required
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="surgery-hospital" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Hospital / Clínica (opcional)</label>
+            <input id="surgery-hospital" type="text" placeholder="Ex: Hospital Santa Casa"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+
+        <div>
+          <label for="surgery-doctor" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Cirurgião / Médico (opcional)</label>
+          <input id="surgery-doctor" type="text" placeholder="Ex: Dr. João Silva"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div>
+          <label for="surgery-notes" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Observações / Pós-operatório (opcional)</label>
+          <input id="surgery-notes" type="text" placeholder="Ex: Recuperação tranquila, sem intercorrências"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+          <button type="button" id="btn-cancel-surgery"
+            class="px-4 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-transparent text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+            Salvar cirurgia
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Health Profile / Emergency Info -->
+  <div id="modal-profile" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
+    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+        <h2 class="text-base font-semibold text-[var(--foreground)]">Informações de saúde &amp; emergência</h2>
+        <button type="button" id="btn-close-profile" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <form id="form-profile" class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="prof-blood" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Tipo sanguíneo</label>
+            <select id="prof-blood"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]">
+              <option value="">Não informado</option>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+              <option value="O+">O+</option>
+              <option value="O-">O-</option>
+            </select>
+          </div>
+          <div>
+            <label for="prof-plan" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Plano de saúde / Carteirinha</label>
+            <input id="prof-plan" type="text" placeholder="Ex: Unimed · 123456"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+
+        <div>
+          <label for="prof-allergies" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Alergias (remédios, alimentos, etc.)</label>
+          <input id="prof-allergies" type="text" placeholder="Ex: Penicilina, Dipirona, Frutos do mar"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div>
+          <label for="prof-conditions" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Condições / Diagnósticos importantes</label>
+          <input id="prof-conditions" type="text" placeholder="Ex: Hipertensão, Diabetes tipo 2, Asma"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="prof-contact-name" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Contato de emergência (nome)</label>
+            <input id="prof-contact-name" type="text" placeholder="Ex: Maria (esposa)"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+          <div>
+            <label for="prof-contact-phone" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Telefone de emergência</label>
+            <input id="prof-contact-phone" type="tel" placeholder="Ex: (11) 99999-9999"
+              class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+          <button type="button" id="btn-cancel-profile"
+            class="px-4 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-transparent text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+            Salvar ficha
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium shadow-lg"></div>
+
+  <script>
+    const STORAGE_KEY = 'meus_remedios_v1';
+
+    function getTodayKey() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function createSampleState() {
+      const today = getTodayKey();
+      return {
+        meds: [
+          {
+            id: 'm1',
+            name: 'Losartana Potássica',
+            mg: '50 mg',
+            unit: 'comp.',
+            stock: 6,
+            dose: 1,
+            alertDays: 7,
+            times: ['08:00', '20:00'],
+            notes: 'Pressão arterial — com ou sem alimentos'
+          },
+          {
+            id: 'm2',
+            name: 'Metformina',
+            mg: '850 mg',
+            unit: 'comp.',
+            stock: 14,
+            dose: 1,
+            alertDays: 7,
+            times: ['12:30', '20:00'],
+            notes: 'Tomar após as refeições'
+          },
+          {
+            id: 'm3',
+            name: 'Levotiroxina Sódica',
+            mg: '50 mcg',
+            unit: 'comp.',
+            stock: 28,
+            dose: 1,
+            alertDays: 7,
+            times: ['07:00'],
+            notes: 'Em jejum, 30 min antes do café'
+          },
+          {
+            id: 'm4',
+            name: 'Rosuvastatina Cálcica',
+            mg: '10 mg',
+            unit: 'comp.',
+            stock: 5,
+            dose: 1,
+            alertDays: 7,
+            times: ['21:30'],
+            notes: 'Preferencialmente à noite'
+          },
+          {
+            id: 'm5',
+            name: 'Vitamina D3',
+            mg: '2.000 UI',
+            unit: 'cáps.',
+            stock: 42,
+            dose: 1,
+            alertDays: 7,
+            times: ['12:30'],
+            notes: 'Junto com o almoço'
+          }
+        ],
+        taken: {
+          [today]: {
+            'm3@07:00': true
+          }
+        },
+        refills: [
+          {
+            id: 'r1',
+            medId: 'm3',
+            medName: 'Levotiroxina Sódica',
+            mg: '50 mcg',
+            qty: 30,
+            unit: 'comp.',
+            date: new Date(Date.now() - 2 * 86400000).toISOString(),
+            note: '1 caixa (exemplo)'
+          }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let activeTab = 'dashboard';
+    let stockFilter = 'todos';
+    let searchQuery = '';
+
+    function defaultProfile() {
+      return { blood: '', plan: '', allergies: '', conditions: '', contactName: '', contactPhone: '' };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { ...createSampleState(), prescriptions: [], surgeries: [], profile: defaultProfile() };
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.meds)) return { ...createSampleState(), prescriptions: [], surgeries: [], profile: defaultProfile() };
+        return {
+          meds: parsed.meds,
+          taken: parsed.taken || {},
+          refills: Array.isArray(parsed.refills) ? parsed.refills : [],
+          prescriptions: Array.isArray(parsed.prescriptions) ? parsed.prescriptions : [],
+          surgeries: Array.isArray(parsed.surgeries) ? parsed.surgeries : [],
+          profile: parsed.profile ? { ...defaultProfile(), ...parsed.profile } : defaultProfile()
+        };
+      } catch {
+        return { ...createSampleState(), prescriptions: [], surgeries: [], profile: defaultProfile() };
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatNum(n) {
+      const num = Number(n) || 0;
+      return Number.isInteger(num) ? String(num) : num.toFixed(1).replace('.', ',');
+    }
+
+    function calcDailyUsage(med) {
+      const timesCount = Array.isArray(med.times) ? med.times.length : 0;
+      return (Number(med.dose) || 0) * timesCount;
+    }
+
+    function calcDaysLeft(med) {
+      const daily = calcDailyUsage(med);
+      if (daily <= 0) return Infinity;
+      return Math.floor((Number(med.stock) || 0) / daily);
+    }
+
+    function getStatus(med) {
+      const days = calcDaysLeft(med);
+      const alertDays = Number(med.alertDays) || 7;
+      if (med.stock <= 0 || days <= 3) return { key: 'critico', label: med.stock <= 0 ? 'Zerado' : 'Acabando', days };
+      if (days <= alertDays) return { key: 'atencao', label: 'Repor logo', days };
+      return { key: 'ok', label: 'Em dia', days };
+    }
+
+    function getStatusBadgeHtml(status) {
+      if (status.key === 'critico') {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--error)] text-[var(--error)]">${escapeHtml(status.label)}</span>`;
+      }
+      if (status.key === 'atencao') {
+        return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--warning)] text-[var(--warning)]">${escapeHtml(status.label)}</span>`;
+      }
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--success)] text-[var(--success)]">${escapeHtml(status.label)}</span>`;
+    }
+
+    function formatDatePt(iso) {
+      const d = new Date(iso);
+      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+
+    function renderTodayLabel() {
+      const d = new Date();
+      const text = d.toLocaleDateString('pt-BR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+      });
+      document.getElementById('today-label').textContent = text.charAt(0).toUpperCase() + text.slice(1);
+    }
+
+    function getTodaySchedule() {
+      const todayKey = getTodayKey();
+      const takenToday = state.taken[todayKey] || {};
+      const items = [];
+      for (const med of state.meds) {
+        for (const time of (med.times || [])) {
+          const slotId = `${med.id}@${time}`;
+          items.push({
+            slotId,
+            time,
+            med,
+            taken: Boolean(takenToday[slotId])
+          });
+        }
+      }
+      items.sort((a, b) => a.time.localeCompare(b.time) || a.med.name.localeCompare(b.med.name));
+      return items;
+    }
+
+    function renderSummary() {
+      const totalMeds = state.meds.length;
+      const statuses = state.meds.map(getStatus);
+      const lowCount = statuses.filter(s => s.key === 'critico' || s.key === 'atencao').length;
+      const critCount = statuses.filter(s => s.key === 'critico').length;
+      const schedule = getTodaySchedule();
+      const takenCount = schedule.filter(i => i.taken).length;
+
+      document.getElementById('summary-cards').innerHTML = `
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Doses hoje</div>
+          <div class="text-xl font-semibold tabular-nums mt-1 text-[var(--foreground)]">${takenCount}/${schedule.length}</div>
+        </div>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Remédios ativos</div>
+          <div class="text-xl font-semibold tabular-nums mt-1 text-[var(--foreground)]">${totalMeds}</div>
+        </div>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Para repor em breve</div>
+          <div class="text-xl font-semibold tabular-nums mt-1 ${lowCount > 0 ? 'text-[var(--warning)]' : 'text-[var(--success)]'}">${lowCount}</div>
+        </div>
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5">
+          <div class="text-xs text-[var(--muted-foreground)]">Acabando (≤3 dias)</div>
+          <div class="text-xl font-semibold tabular-nums mt-1 ${critCount > 0 ? 'text-[var(--error)]' : 'text-[var(--foreground)]'}">${critCount}</div>
+        </div>
+      `;
+
+      const alertBanner = document.getElementById('alert-banner');
+      const urgentMeds = state.meds
+        .map(m => ({ med: m, status: getStatus(m) }))
+        .filter(x => x.status.key !== 'ok')
+        .sort((a, b) => a.status.days - b.status.days);
+
+      if (urgentMeds.length === 0) {
+        alertBanner.classList.add('hidden');
+      } else {
+        alertBanner.classList.remove('hidden');
+        const listHtml = urgentMeds.map(({ med, status }) => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs">
+            <strong class="font-medium text-[var(--foreground)]">${escapeHtml(med.name)}</strong>
+            <span class="text-[var(--muted-foreground)]">${escapeHtml(med.mg)}</span>
+            <span class="tabular-nums font-medium ${status.key === 'critico' ? 'text-[var(--error)]' : 'text-[var(--warning)]'}">
+              ${med.stock <= 0 ? 'zerado' : `${status.days}d`}
+            </span>
+          </span>
+        `).join('');
+        alertBanner.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-semibold text-[var(--foreground)]">Atenção: remédios precisando de reposição</span>
+            <button type="button" onclick="switchTab('reposicao')" class="text-xs font-medium text-[var(--link)] hover:underline cursor-pointer">
+              Ir para reposição →
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2">${listHtml}</div>
+        `;
+      }
+    }
+
+    function renderTabs() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === activeTab;
+        if (isActive) {
+          btn.classList.add('border-[var(--primary)]', 'text-[var(--foreground)]');
+          btn.classList.remove('border-transparent', 'text-[var(--muted-foreground)]');
+        } else {
+          btn.classList.remove('border-[var(--primary)]', 'text-[var(--foreground)]');
+          btn.classList.add('border-transparent', 'text-[var(--muted-foreground)]');
+        }
+      });
+    }
+
+    function renderHojeTab() {
+      const schedule = getTodaySchedule();
+      if (schedule.length === 0) {
+        return `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-8 text-center space-y-2">
+            <p class="text-sm font-medium text-[var(--foreground)]">Nenhum horário cadastrado</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Adicione um remédio com horários para acompanhar suas doses do dia.</p>
+          </div>
+        `;
+      }
+
+      const takenCount = schedule.filter(i => i.taken).length;
+      const pct = Math.round((takenCount / schedule.length) * 100);
+
+      // Group by time
+      const groups = new Map();
+      for (const item of schedule) {
+        if (!groups.has(item.time)) groups.set(item.time, []);
+        groups.get(item.time).push(item);
+      }
+
+      const now = new Date();
+      const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+      let html = `
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+          <div class="flex items-center justify-between text-xs mb-2">
+            <span class="font-medium text-[var(--foreground)]">Progresso do dia</span>
+            <span class="tabular-nums text-[var(--muted-foreground)]">${takenCount} de ${schedule.length} doses (${pct}%)</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-[var(--background)] overflow-hidden border border-[var(--border)]">
+            <div class="h-full bg-[var(--primary)] transition-all duration-300" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+
+      for (const [time, items] of groups.entries()) {
+        const allDone = items.every(i => i.taken);
+        const isPast = time < nowTime && !allDone;
+        html += `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+            <div class="px-4 py-2.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--background)]">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-semibold tabular-nums text-[var(--foreground)]">${escapeHtml(time)}</span>
+                ${allDone ? `<span class="text-xs text-[var(--success)] font-medium">✓ Concluído</span>` : isPast ? `<span class="text-xs text-[var(--warning)] font-medium">Pendente</span>` : ''}
+              </div>
+              <span class="text-xs text-[var(--muted-foreground)] tabular-nums">${items.length} ${items.length === 1 ? 'remédio' : 'remédios'}</span>
+            </div>
+            <div class="divide-y divide-[var(--border)]">
+              ${items.map(item => {
+                const status = getStatus(item.med);
+                return `
+                  <label class="flex items-center gap-3 px-4 py-3 cursor-pointer hover:opacity-90 transition">
+                    <input type="checkbox" ${item.taken ? 'checked' : ''}
+                      onchange="toggleDose('${item.med.id}', '${item.time}')"
+                      class="w-4 h-4 rounded accent-[var(--primary)] cursor-pointer shrink-0" />
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span class="text-sm font-medium ${item.taken ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'}">${escapeHtml(item.med.name)}</span>
+                        <span class="text-xs text-[var(--muted-foreground)]">${escapeHtml(item.med.mg)}</span>
+                      </div>
+                      <div class="text-xs text-[var(--muted-foreground)] mt-0.5">
+                        Tomar ${formatNum(item.med.dose)} ${escapeHtml(item.med.unit)}${item.med.notes ? ` · ${escapeHtml(item.med.notes)}` : ''}
+                      </div>
+                    </div>
+                    <div class="text-right shrink-0 space-y-1">
+                      <div class="text-xs tabular-nums ${status.key === 'critico' ? 'text-[var(--error)] font-medium' : status.key === 'atencao' ? 'text-[var(--warning)] font-medium' : 'text-[var(--muted-foreground)]'}">
+                        ${formatNum(item.med.stock)} ${escapeHtml(item.med.unit)}
+                      </div>
+                    </div>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      return html;
+    }
+
+    function renderEstoqueTab() {
+      const filtered = state.meds.filter(med => {
+        const status = getStatus(med);
+        if (stockFilter === 'repor' && status.key === 'ok') return false;
+        if (stockFilter === 'critico' && status.key !== 'critico') return false;
+        if (stockFilter === 'ok' && status.key !== 'ok') return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          return med.name.toLowerCase().includes(q) || med.mg.toLowerCase().includes(q);
+        }
+        return true;
+      }).sort((a, b) => calcDaysLeft(a) - calcDaysLeft(b));
+
+      let html = `
+        <div class="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+          <input id="search-input" type="search" value="${escapeHtml(searchQuery)}" placeholder="Buscar por nome ou mg..."
+            oninput="onSearch(this.value)"
+            class="w-full sm:w-64 px-3 py-2 rounded-lg text-xs sm:text-sm border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            ${[
+              ['todos', 'Todos'],
+              ['repor', 'Para repor'],
+              ['critico', 'Crítico'],
+              ['ok', 'Em dia']
+            ].map(([key, label]) => `
+              <button type="button" onclick="setFilter('${key}')"
+                class="whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                  stockFilter === key
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                    : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+                }">${label}</button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      if (filtered.length === 0) {
+        html += `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-8 text-center text-xs text-[var(--muted-foreground)]">
+            Nenhum remédio encontrado com este filtro.
+          </div>
+        `;
+        return html;
+      }
+
+      html += `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">`;
+      for (const med of filtered) {
+        const status = getStatus(med);
+        const daily = calcDailyUsage(med);
+        const daysText = status.days === Infinity ? '—' : status.days <= 0 ? 'Acabou' : `${status.days} ${status.days === 1 ? 'dia' : 'dias'}`;
+        html += `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col justify-between gap-3">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="text-sm font-semibold text-[var(--foreground)] truncate">${escapeHtml(med.name)}</h3>
+                  <p class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(med.mg)} · ${formatNum(med.dose)} ${escapeHtml(med.unit)} por dose</p>
+                </div>
+                ${getStatusBadgeHtml(status)}
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--border)] text-xs">
+                <div>
+                  <span class="block text-[var(--muted-foreground)]">Estoque</span>
+                  <span class="font-semibold tabular-nums text-[var(--foreground)]">${formatNum(med.stock)} ${escapeHtml(med.unit)}</span>
+                </div>
+                <div>
+                  <span class="block text-[var(--muted-foreground)]">Duração</span>
+                  <span class="font-semibold tabular-nums ${status.key === 'critico' ? 'text-[var(--error)]' : status.key === 'atencao' ? 'text-[var(--warning)]' : 'text-[var(--foreground)]'}">${daysText}</span>
+                </div>
+                <div>
+                  <span class="block text-[var(--muted-foreground)]">Uso/dia</span>
+                  <span class="font-semibold tabular-nums text-[var(--foreground)]">${formatNum(daily)} ${escapeHtml(med.unit)}</span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 pt-1">
+                ${(med.times || []).map(t => `
+                  <span class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs tabular-nums text-[var(--foreground)]">${escapeHtml(t)}</span>
+                `).join('')}
+              </div>
+
+              ${med.notes ? `<p class="text-xs text-[var(--muted-foreground)]">${escapeHtml(med.notes)}</p>` : ''}
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--border)]">
+              <button type="button" onclick="openRefillModal('${med.id}')"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
+                + Repor estoque
+              </button>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="openEditModal('${med.id}')"
+                  class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+                  Editar
+                </button>
+                <button type="button" onclick="deleteMed('${med.id}')"
+                  class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--error)] hover:opacity-80 cursor-pointer">
+                  Excluir
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      html += `</div>`;
+      return html;
+    }
+
+    function renderReposicaoTab() {
+      const toRefill = state.meds
+        .map(m => ({ med: m, status: getStatus(m) }))
+        .sort((a, b) => a.status.days - b.status.days);
+
+      const urgent = toRefill.filter(x => x.status.key !== 'ok');
+
+      let html = `
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--border)] bg-[var(--background)] flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Lista de compras / reposição</h2>
+            <span class="text-xs text-[var(--muted-foreground)] tabular-nums">${urgent.length} prioritário(s)</span>
+          </div>
+      `;
+
+      if (toRefill.length === 0) {
+        html += `<p class="p-6 text-center text-xs text-[var(--muted-foreground)]">Nenhum remédio cadastrado.</p>`;
+      } else {
+        html += `<div class="divide-y divide-[var(--border)]">`;
+        for (const { med, status } of toRefill) {
+          const daysText = status.days === Infinity ? '—' : status.days <= 0 ? 'Acabou' : `${status.days} dias`;
+          html += `
+            <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm font-medium text-[var(--foreground)]">${escapeHtml(med.name)}</span>
+                  <span class="text-xs text-[var(--muted-foreground)]">${escapeHtml(med.mg)}</span>
+                  ${getStatusBadgeHtml(status)}
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] mt-0.5 tabular-nums">
+                  Restam ${formatNum(med.stock)} ${escapeHtml(med.unit)} · Dura aprox. ${daysText}
+                </p>
+              </div>
+              <button type="button" onclick="openRefillModal('${med.id}')"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer shrink-0">
+                + Repor
+              </button>
+            </div>
+          `;
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+
+      // Refill History
+      html += `
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+          <div class="px-4 py-3 border-b border-[var(--border)] bg-[var(--background)]">
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Histórico de reposições</h2>
+          </div>
+      `;
+
+      if (state.refills.length === 0) {
+        html += `<p class="p-6 text-center text-xs text-[var(--muted-foreground)]">Nenhuma reposição registrada ainda.</p>`;
+      } else {
+        const sorted = [...state.refills].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 20);
+        html += `<div class="divide-y divide-[var(--border)]">`;
+        for (const r of sorted) {
+          html += `
+            <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <span class="font-medium text-[var(--foreground)]">${escapeHtml(r.medName)}</span>
+                <span class="text-[var(--muted-foreground)]"> ${escapeHtml(r.mg)}</span>
+                ${r.note ? `<span class="text-[var(--muted-foreground)]"> · ${escapeHtml(r.note)}</span>` : ''}
+              </div>
+              <div class="text-right shrink-0 tabular-nums">
+                <span class="font-semibold text-[var(--success)]">+${formatNum(r.qty)} ${escapeHtml(r.unit)}</span>
+                <span class="text-[var(--muted-foreground)] ml-2">${formatDatePt(r.date)}</span>
+              </div>
+            </div>
+          `;
+        }
+        html += `</div>`;
+      }
+      html += `</div>`;
+
+      return html;
+    }
+
+    function renderReceitasTab() {
+      const list = Array.isArray(state.prescriptions) ? [...state.prescriptions].sort((a, b) => (b.date || '').localeCompare(a.date || '')) : [];
+
+      let html = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Receitas originais guardadas</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Salve fotos ou PDFs das suas receitas para consultar ou mostrar na farmácia.</p>
+          </div>
+          <button type="button" onclick="openRxModal()"
+            class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer flex items-center gap-1.5">
+            <span>+</span>
+            <span>Adicionar receita</span>
+          </button>
+        </div>
+      `;
+
+      if (list.length === 0) {
+        html += `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-8 text-center space-y-2">
+            <p class="text-sm font-medium text-[var(--foreground)]">Nenhuma receita guardada ainda</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Clique em "+ Adicionar receita" para salvar a foto ou o PDF da sua receita médica.</p>
+          </div>
+        `;
+        return html;
+      }
+
+      const todayStr = getTodayKey();
+      html += `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">`;
+      for (const rx of list) {
+        const isImg = (rx.fileType || '').startsWith('image/');
+        const linkedMeds = (rx.medIds || [])
+          .map(id => state.meds.find(m => m.id === id))
+          .filter(Boolean);
+        const expired = rx.expires && rx.expires < todayStr;
+        const dateLabel = rx.date ? rx.date.split('-').reverse().join('/') : '—';
+        const expLabel = rx.expires ? rx.expires.split('-').reverse().join('/') : '';
+
+        html += `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden flex flex-col">
+            <div class="h-36 bg-[var(--background)] border-b border-[var(--border)] flex items-center justify-center overflow-hidden cursor-pointer"
+                 onclick="openRxView('${rx.id}')">
+              ${isImg
+                ? `<img src="${rx.dataUrl}" alt="${escapeHtml(rx.title)}" class="w-full h-full object-cover hover:opacity-90 transition" />`
+                : `<div class="text-center px-4 space-y-1">
+                     <div class="text-2xl font-semibold text-[var(--muted-foreground)]">PDF</div>
+                     <div class="text-xs text-[var(--muted-foreground)] truncate max-w-[220px]">${escapeHtml(rx.fileName || 'receita.pdf')}</div>
+                   </div>`
+              }
+            </div>
+            <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+              <div class="space-y-1.5">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="text-sm font-semibold text-[var(--foreground)]">${escapeHtml(rx.title)}</h3>
+                  ${expired ? `<span class="px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--error)] text-[var(--error)] shrink-0">Vencida</span>` : ''}
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)] tabular-nums">
+                  Data: ${dateLabel}${expLabel ? ` · Validade: ${expLabel}` : ''}
+                </p>
+                ${linkedMeds.length > 0 ? `
+                  <div class="flex flex-wrap gap-1 pt-1">
+                    ${linkedMeds.map(m => `<span class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)]">${escapeHtml(m.name)}</span>`).join('')}
+                  </div>
+                ` : ''}
+                ${rx.notes ? `<p class="text-xs text-[var(--muted-foreground)] pt-0.5">${escapeHtml(rx.notes)}</p>` : ''}
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--border)]">
+                <button type="button" onclick="openRxView('${rx.id}')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+                  Visualizar
+                </button>
+                <button type="button" onclick="deleteRx('${rx.id}')"
+                  class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--error)] hover:opacity-80 cursor-pointer">
+                  Excluir
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+      html += `</div>`;
+      return html;
+    }
+
+    function formatTimeAgo(dateStr) {
+      if (!dateStr) return '';
+      const d = new Date(dateStr + 'T12:00:00');
+      const now = new Date();
+      const diffDays = Math.floor((now - d) / 86400000);
+      if (diffDays < 0) return 'agendada';
+      if (diffDays === 0) return 'hoje';
+      if (diffDays < 30) return `há ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'}`;
+      const months = Math.floor(diffDays / 30);
+      if (months < 12) return `há ${months} ${months === 1 ? 'mês' : 'meses'}`;
+      const years = Math.floor(diffDays / 365);
+      return `há ${years} ${years === 1 ? 'ano' : 'anos'}`;
+    }
+
+    function renderCirurgiasTab() {
+      const list = Array.isArray(state.surgeries)
+        ? [...state.surgeries].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+        : [];
+
+      let html = `
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Histórico de cirurgias</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Registre todas as cirurgias e procedimentos realizados com suas respectivas datas.</p>
+          </div>
+          <button type="button" onclick="openSurgeryModal()"
+            class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer flex items-center gap-1.5">
+            <span>+</span>
+            <span>Adicionar cirurgia</span>
+          </button>
+        </div>
+      `;
+
+      if (list.length === 0) {
+        html += `
+          <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-8 text-center space-y-2">
+            <p class="text-sm font-medium text-[var(--foreground)]">Nenhuma cirurgia registrada</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Clique em "+ Adicionar cirurgia" para manter seu histórico cirúrgico sempre à mão.</p>
+          </div>
+        `;
+        return html;
+      }
+
+      html += `<div class="rounded-xl border border-[var(--border)] bg-[var(--card)] divide-y divide-[var(--border)] overflow-hidden">`;
+      for (const s of list) {
+        const dateLabel = s.date ? s.date.split('-').reverse().join('/') : '—';
+        const ago = formatTimeAgo(s.date);
+        html += `
+          <div class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-semibold text-[var(--foreground)]">${escapeHtml(s.name)}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] bg-[var(--background)] tabular-nums text-[var(--foreground)]">${dateLabel}</span>
+                ${ago ? `<span class="text-xs text-[var(--muted-foreground)]">${ago}</span>` : ''}
+              </div>
+              ${(s.hospital || s.doctor) ? `
+                <p class="text-xs text-[var(--muted-foreground)]">
+                  ${s.hospital ? escapeHtml(s.hospital) : ''}${s.hospital && s.doctor ? ' · ' : ''}${s.doctor ? escapeHtml(s.doctor) : ''}
+                </p>
+              ` : ''}
+              ${s.notes ? `<p class="text-xs text-[var(--muted-foreground)]">${escapeHtml(s.notes)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="openEditSurgeryModal('${s.id}')"
+                class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+                Editar
+              </button>
+              <button type="button" onclick="deleteSurgery('${s.id}')"
+                class="px-2.5 py-1.5 rounded-lg text-xs border border-[var(--border)] text-[var(--error)] hover:opacity-80 cursor-pointer">
+                Excluir
+              </button>
+            </div>
+          </div>
+        `;
+      }
+      html += `</div>`;
+      return html;
+    }
+
+    function renderDashboardTab() {
+      const p = state.profile || defaultProfile();
+      const schedule = getTodaySchedule();
+      const takenCount = schedule.filter(i => i.taken).length;
+      const urgentMeds = state.meds.filter(m => getStatus(m).key !== 'ok');
+      const surgeriesSorted = [...(state.surgeries || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const latestSurgery = surgeriesSorted[0];
+      const rxList = state.prescriptions || [];
+      const todayStr = getTodayKey();
+      const expiredRxCount = rxList.filter(r => r.expires && r.expires < todayStr).length;
+
+      const phoneHref = p.contactPhone ? `tel:${p.contactPhone.replace(/[^\d+]/g, '')}` : '';
+
+      return `
+        <!-- Ficha de Emergência -->
+        <section class="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+            <div>
+              <h2 class="text-sm sm:text-base font-semibold text-[var(--foreground)]">Ficha rápida de emergência</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">Informações essenciais para mostrar rapidamente em um atendimento médico.</p>
+            </div>
+            <button type="button" onclick="openProfileModal()"
+              class="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-80 cursor-pointer">
+              Editar ficha
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <span class="block text-[var(--muted-foreground)] mb-0.5">Tipo sanguíneo</span>
+              <span class="text-base font-semibold text-[var(--foreground)]">${p.blood ? escapeHtml(p.blood) : 'Não informado'}</span>
+            </div>
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <span class="block text-[var(--muted-foreground)] mb-0.5">Alergias</span>
+              <span class="text-sm font-medium ${p.allergies ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${p.allergies ? escapeHtml(p.allergies) : 'Nenhuma informada'}</span>
+            </div>
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <span class="block text-[var(--muted-foreground)] mb-0.5">Contato de emergência</span>
+              ${p.contactName || p.contactPhone ? `
+                <div class="text-sm font-medium text-[var(--foreground)]">${escapeHtml(p.contactName || 'Contato')}</div>
+                ${p.contactPhone ? `<a href="${phoneHref}" class="text-xs font-semibold text-[var(--link)] hover:underline tabular-nums">${escapeHtml(p.contactPhone)}</a>` : ''}
+              ` : `<span class="text-sm text-[var(--muted-foreground)]">Não informado</span>`}
+            </div>
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] sm:col-span-2">
+              <span class="block text-[var(--muted-foreground)] mb-0.5">Condições / Diagnósticos</span>
+              <span class="text-sm text-[var(--foreground)]">${p.conditions ? escapeHtml(p.conditions) : 'Não informado'}</span>
+            </div>
+            <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
+              <span class="block text-[var(--muted-foreground)] mb-0.5">Plano de saúde</span>
+              <span class="text-sm text-[var(--foreground)]">${p.plan ? escapeHtml(p.plan) : 'Não informado'}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Acesso Rápido -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <button type="button" onclick="switchTab('hoje')"
+            class="text-left rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 hover:opacity-90 transition cursor-pointer space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Remédios</span>
+              <span class="text-xs text-[var(--link)] font-medium">Abrir →</span>
+            </div>
+            <div class="text-xl font-semibold tabular-nums text-[var(--foreground)]">${state.meds.length} em uso</div>
+            <div class="text-xs text-[var(--muted-foreground)] tabular-nums">
+              Hoje: ${takenCount}/${schedule.length} doses${urgentMeds.length > 0 ? ` · <span class="text-[var(--warning)] font-medium">${urgentMeds.length} p/ repor</span>` : ''}
+            </div>
+          </button>
+
+          <button type="button" onclick="switchTab('cirurgias')"
+            class="text-left rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 hover:opacity-90 transition cursor-pointer space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Cirurgias</span>
+              <span class="text-xs text-[var(--link)] font-medium">Abrir →</span>
+            </div>
+            <div class="text-xl font-semibold tabular-nums text-[var(--foreground)]">${surgeriesSorted.length} registrada(s)</div>
+            <div class="text-xs text-[var(--muted-foreground)] truncate">
+              ${latestSurgery ? `Última: ${escapeHtml(latestSurgery.name)} (${latestSurgery.date ? latestSurgery.date.split('-').reverse().join('/') : '—'})` : 'Nenhuma cirurgia informada'}
+            </div>
+          </button>
+
+          <button type="button" onclick="switchTab('receitas')"
+            class="text-left rounded-2xl border border-[var(--border)] bg-[var(--card)] p-4 hover:opacity-90 transition cursor-pointer space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Receitas</span>
+              <span class="text-xs text-[var(--link)] font-medium">Abrir →</span>
+            </div>
+            <div class="text-xl font-semibold tabular-nums text-[var(--foreground)]">${rxList.length} guardada(s)</div>
+            <div class="text-xs text-[var(--muted-foreground)]">
+              ${expiredRxCount > 0 ? `<span class="text-[var(--error)] font-medium">${expiredRxCount} vencida(s)</span>` : 'Originais prontas p/ mostrar'}
+            </div>
+          </button>
+        </section>
+
+        <!-- Resumo Médico Rápido (Remédios & Cirurgias) -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+            <div class="px-4 py-3 border-b border-[var(--border)] bg-[var(--background)] flex items-center justify-between">
+              <h3 class="text-xs font-semibold text-[var(--foreground)] uppercase tracking-wide">Lista de remédios em uso</h3>
+              <button type="button" onclick="switchTab('estoque')" class="text-xs text-[var(--link)] hover:underline cursor-pointer">Ver estoque</button>
+            </div>
+            ${state.meds.length === 0
+              ? `<p class="p-4 text-xs text-[var(--muted-foreground)]">Nenhum remédio cadastrado.</p>`
+              : `<div class="divide-y divide-[var(--border)]">
+                  ${state.meds.map(m => `
+                    <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div class="min-w-0">
+                        <span class="font-medium text-[var(--foreground)]">${escapeHtml(m.name)}</span>
+                        <span class="text-[var(--muted-foreground)]"> ${escapeHtml(m.mg)}</span>
+                      </div>
+                      <span class="tabular-nums text-[var(--muted-foreground)] shrink-0">${(m.times || []).join(', ')}</span>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          </div>
+
+          <div class="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+            <div class="px-4 py-3 border-b border-[var(--border)] bg-[var(--background)] flex items-center justify-between">
+              <h3 class="text-xs font-semibold text-[var(--foreground)] uppercase tracking-wide">Histórico cirúrgico</h3>
+              <button type="button" onclick="switchTab('cirurgias')" class="text-xs text-[var(--link)] hover:underline cursor-pointer">Gerenciar</button>
+            </div>
+            ${surgeriesSorted.length === 0
+              ? `<p class="p-4 text-xs text-[var(--muted-foreground)]">Nenhuma cirurgia registrada.</p>`
+              : `<div class="divide-y divide-[var(--border)]">
+                  ${surgeriesSorted.map(s => `
+                    <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <span class="font-medium text-[var(--foreground)] truncate">${escapeHtml(s.name)}</span>
+                      <span class="tabular-nums text-[var(--muted-foreground)] shrink-0">${s.date ? s.date.split('-').reverse().join('/') : '—'}</span>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          </div>
+        </section>
+      `;
+    }
+
+    function render() {
+      renderTodayLabel();
+      renderSummary();
+      renderTabs();
+      const container = document.getElementById('tab-content');
+      if (activeTab === 'dashboard') container.innerHTML = renderDashboardTab();
+      else if (activeTab === 'hoje') container.innerHTML = renderHojeTab();
+      else if (activeTab === 'estoque') container.innerHTML = renderEstoqueTab();
+      else if (activeTab === 'reposicao') container.innerHTML = renderReposicaoTab();
+      else if (activeTab === 'receitas') container.innerHTML = renderReceitasTab();
+      else container.innerHTML = renderCirurgiasTab();
+    }
+
+    window.switchTab = function(tab) {
+      activeTab = tab;
+      render();
+    };
+
+    window.setFilter = function(f) {
+      stockFilter = f;
+      render();
+    };
+
+    window.onSearch = function(val) {
+      searchQuery = val;
+      const pos = document.getElementById('search-input')?.selectionStart || val.length;
+      render();
+      const inp = document.getElementById('search-input');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(pos, pos);
+      }
+    };
+
+    window.toggleDose = function(medId, time) {
+      const todayKey = getTodayKey();
+      if (!state.taken[todayKey]) state.taken[todayKey] = {};
+      const slotId = `${medId}@${time}`;
+      const med = state.meds.find(m => m.id === medId);
+      if (!med) return;
+
+      const wasTaken = Boolean(state.taken[todayKey][slotId]);
+      const dose = Number(med.dose) || 1;
+      if (wasTaken) {
+        delete state.taken[todayKey][slotId];
+        med.stock = Math.max(0, Number(med.stock) + dose);
+        showToast(`Dose desmarcada — estoque de ${med.name} atualizado.`);
+      } else {
+        state.taken[todayKey][slotId] = true;
+        med.stock = Math.max(0, Number(med.stock) - dose);
+        showToast(`${med.name} (${time}) marcado como tomado!`);
+      }
+      saveState();
+      render();
+    };
+
+    // Add/Edit Modal
+    const modalMed = document.getElementById('modal-med');
+    function openAddModal() {
+      document.getElementById('modal-med-title').textContent = 'Adicionar remédio';
+      document.getElementById('form-med').reset();
+      document.getElementById('med-id').value = '';
+      document.getElementById('med-dose').value = '1';
+      document.getElementById('med-alert-days').value = '7';
+      modalMed.classList.remove('hidden');
+      modalMed.classList.add('flex');
+      document.getElementById('med-name').focus();
+    }
+
+    window.openEditModal = function(medId) {
+      const med = state.meds.find(m => m.id === medId);
+      if (!med) return;
+      document.getElementById('modal-med-title').textContent = 'Editar remédio';
+      document.getElementById('med-id').value = med.id;
+      document.getElementById('med-name').value = med.name;
+      document.getElementById('med-mg').value = med.mg;
+      document.getElementById('med-unit').value = med.unit;
+      document.getElementById('med-stock').value = med.stock;
+      document.getElementById('med-dose').value = med.dose;
+      document.getElementById('med-alert-days').value = med.alertDays || 7;
+      document.getElementById('med-times').value = (med.times || []).join(', ');
+      document.getElementById('med-notes').value = med.notes || '';
+      modalMed.classList.remove('hidden');
+      modalMed.classList.add('flex');
+    };
+
+    function closeMedModal() {
+      modalMed.classList.add('hidden');
+      modalMed.classList.remove('flex');
+    }
+
+    window.deleteMed = function(medId) {
+      const med = state.meds.find(m => m.id === medId);
+      if (!med) return;
+      if (!confirm(`Excluir "${med.name} (${med.mg})"?`)) return;
+      state.meds = state.meds.filter(m => m.id !== medId);
+      saveState();
+      render();
+      showToast('Remédio removido.');
+    };
+
+    document.getElementById('form-med').addEventListener('submit', e => {
+      e.preventDefault();
+      const id = document.getElementById('med-id').value.trim();
+      const name = document.getElementById('med-name').value.trim();
+      const mg = document.getElementById('med-mg').value.trim();
+      const unit = document.getElementById('med-unit').value;
+      const stock = Math.max(0, Number(document.getElementById('med-stock').value) || 0);
+      const dose = Math.max(0.5, Number(document.getElementById('med-dose').value) || 1);
+      const alertDays = Math.max(1, Number(document.getElementById('med-alert-days').value) || 7);
+      const rawTimes = document.getElementById('med-times').value;
+      const times = rawTimes
+        .split(/[,;]+/)
+        .map(t => t.trim())
+        .filter(Boolean)
+        .map(t => {
+          const m = t.match(/^(\d{1,2})(?::(\d{1,2}))?$/);
+          if (!m) return t;
+          return `${String(m[1]).padStart(2, '0')}:${String(m[2] || '00').padStart(2, '0')}`;
+        });
+      const uniqueTimes = [...new Set(times)].sort();
+      const notes = document.getElementById('med-notes').value.trim();
+
+      if (!uniqueTimes.length) {
+        showToast('Informe pelo menos um horário válido.');
+        return;
+      }
+
+      if (id) {
+        const idx = state.meds.findIndex(m => m.id === id);
+        if (idx !== -1) {
+          state.meds[idx] = { id, name, mg, unit, stock, dose, alertDays, times: uniqueTimes, notes };
+        }
+        showToast('Remédio atualizado!');
+      } else {
+        state.meds.push({
+          id: 'm_' + Date.now(),
+          name, mg, unit, stock, dose, alertDays, times: uniqueTimes, notes
+        });
+        showToast('Remédio adicionado!');
+      }
+      saveState();
+      closeMedModal();
+      render();
+    });
+
+    // Refill Modal
+    const modalRefill = document.getElementById('modal-refill');
+    window.openRefillModal = function(medId) {
+      const med = state.meds.find(m => m.id === medId);
+      if (!med) return;
+      document.getElementById('refill-med-id').value = med.id;
+      document.getElementById('refill-med-label').textContent = `${med.name} — ${med.mg}`;
+      document.getElementById('refill-current-stock').textContent = `Estoque atual: ${formatNum(med.stock)} ${med.unit}`;
+      document.getElementById('refill-qty').value = 30;
+      document.getElementById('refill-note').value = '';
+      modalRefill.classList.remove('hidden');
+      modalRefill.classList.add('flex');
+    };
+
+    function closeRefillModal() {
+      modalRefill.classList.add('hidden');
+      modalRefill.classList.remove('flex');
+    }
+
+    document.querySelectorAll('.quick-qty').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('refill-qty').value = btn.dataset.qty;
+      });
+    });
+
+    document.getElementById('form-refill').addEventListener('submit', e => {
+      e.preventDefault();
+      const medId = document.getElementById('refill-med-id').value;
+      const qty = Math.max(0.5, Number(document.getElementById('refill-qty').value) || 0);
+      const note = document.getElementById('refill-note').value.trim();
+      const med = state.meds.find(m => m.id === medId);
+      if (!med) return;
+
+      med.stock = Number(med.stock) + qty;
+      state.refills.push({
+        id: 'r_' + Date.now(),
+        medId: med.id,
+        medName: med.name,
+        mg: med.mg,
+        qty,
+        unit: med.unit,
+        date: new Date().toISOString(),
+        note
+      });
+      saveState();
+      closeRefillModal();
+      render();
+      showToast(`+${formatNum(qty)} ${med.unit} adicionado ao estoque de ${med.name}!`);
+    });
+
+    // Event bindings
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById('btn-add-med').addEventListener('click', openAddModal);
+    document.getElementById('btn-close-med').addEventListener('click', closeMedModal);
+    document.getElementById('btn-cancel-med').addEventListener('click', closeMedModal);
+    document.getElementById('btn-close-refill').addEventListener('click', closeRefillModal);
+    document.getElementById('btn-cancel-refill').addEventListener('click', closeRefillModal);
+
+    // Export / Import / Reset
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `minha-saude-${getTodayKey()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup baixado!');
+    });
+
+    document.getElementById('input-import').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!Array.isArray(parsed.meds)) throw new Error('inválido');
+          state = {
+            meds: parsed.meds,
+            taken: parsed.taken || {},
+            refills: parsed.refills || [],
+            prescriptions: Array.isArray(parsed.prescriptions) ? parsed.prescriptions : [],
+            surgeries: Array.isArray(parsed.surgeries) ? parsed.surgeries : [],
+            profile: parsed.profile ? { ...defaultProfile(), ...parsed.profile } : defaultProfile()
+          };
+          saveState();
+          render();
+          showToast('Backup restaurado com sucesso!');
+        } catch {
+          showToast('Arquivo de backup inválido.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-reset-demo').addEventListener('click', () => {
+      if (!confirm('Restaurar os remédios de exemplo? Isso substituirá a lista atual.')) return;
+      state = createSampleState();
+      saveState();
+      render();
+      showToast('Exemplos restaurados.');
+    });
+
+    // Prescription Modal & Viewer
+    const modalRx = document.getElementById('modal-rx');
+    const modalRxView = document.getElementById('modal-rx-view');
+
+    window.openRxModal = function() {
+      document.getElementById('form-rx').reset();
+      document.getElementById('rx-date').value = getTodayKey();
+      const linksEl = document.getElementById('rx-med-links');
+      if (state.meds.length === 0) {
+        linksEl.innerHTML = `<span class="text-xs text-[var(--muted-foreground)]">Nenhum remédio cadastrado ainda.</span>`;
+      } else {
+        linksEl.innerHTML = state.meds.map(m => `
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs cursor-pointer">
+            <input type="checkbox" name="rx-med-link" value="${m.id}" class="accent-[var(--primary)]" />
+            <span>${escapeHtml(m.name)}</span>
+          </label>
+        `).join('');
+      }
+      modalRx.classList.remove('hidden');
+      modalRx.classList.add('flex');
+      document.getElementById('rx-title').focus();
+    };
+
+    function closeRxModal() {
+      modalRx.classList.add('hidden');
+      modalRx.classList.remove('flex');
+    }
+
+    function closeRxView() {
+      modalRxView.classList.add('hidden');
+      modalRxView.classList.remove('flex');
+      document.getElementById('rx-view-body').innerHTML = '';
+    }
+
+    window.openRxView = function(rxId) {
+      const rx = (state.prescriptions || []).find(r => r.id === rxId);
+      if (!rx) return;
+      document.getElementById('rx-view-title').textContent = rx.title;
+      const dateLabel = rx.date ? rx.date.split('-').reverse().join('/') : '—';
+      const expLabel = rx.expires ? ` · Validade: ${rx.expires.split('-').reverse().join('/')}` : '';
+      document.getElementById('rx-view-meta').textContent = `Data: ${dateLabel}${expLabel}${rx.fileName ? ` · ${rx.fileName}` : ''}`;
+      const dl = document.getElementById('rx-view-download');
+      dl.href = rx.dataUrl;
+      dl.download = rx.fileName || 'receita';
+
+      const body = document.getElementById('rx-view-body');
+      if ((rx.fileType || '').startsWith('image/')) {
+        body.innerHTML = `<img src="${rx.dataUrl}" alt="${escapeHtml(rx.title)}" class="max-w-full max-h-[75vh] rounded-lg object-contain" />`;
+      } else {
+        body.innerHTML = `<iframe src="${rx.dataUrl}" class="w-full h-[70vh] rounded-lg border border-[var(--border)] bg-white" title="${escapeHtml(rx.title)}"></iframe>`;
+      }
+      modalRxView.classList.remove('hidden');
+      modalRxView.classList.add('flex');
+    };
+
+    window.deleteRx = function(rxId) {
+      const rx = (state.prescriptions || []).find(r => r.id === rxId);
+      if (!rx) return;
+      if (!confirm(`Excluir a receita "${rx.title}"?`)) return;
+      state.prescriptions = state.prescriptions.filter(r => r.id !== rxId);
+      saveState();
+      render();
+      showToast('Receita excluída.');
+    };
+
+    document.getElementById('form-rx').addEventListener('submit', e => {
+      e.preventDefault();
+      const title = document.getElementById('rx-title').value.trim();
+      const date = document.getElementById('rx-date').value;
+      const expires = document.getElementById('rx-expires').value;
+      const notes = document.getElementById('rx-notes').value.trim();
+      const file = document.getElementById('rx-file').files?.[0];
+      if (!file) {
+        showToast('Selecione uma foto ou PDF da receita.');
+        return;
+      }
+      if (file.size > 3.5 * 1024 * 1024) {
+        showToast('Arquivo muito grande. Use uma imagem/PDF de até 3,5 MB.');
+        return;
+      }
+      const medIds = [...document.querySelectorAll('input[name="rx-med-link"]:checked')].map(el => el.value);
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (!Array.isArray(state.prescriptions)) state.prescriptions = [];
+        state.prescriptions.push({
+          id: 'rx_' + Date.now(),
+          title,
+          date,
+          expires,
+          notes,
+          medIds,
+          fileName: file.name,
+          fileType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+          dataUrl: String(reader.result)
+        });
+        try {
+          saveState();
+          closeRxModal();
+          render();
+          showToast('Receita salva com sucesso!');
+        } catch {
+          state.prescriptions.pop();
+          showToast('Espaço local cheio. Exclua uma receita antiga ou use um arquivo menor.');
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('btn-close-rx').addEventListener('click', closeRxModal);
+    document.getElementById('btn-cancel-rx').addEventListener('click', closeRxModal);
+    document.getElementById('btn-close-rx-view').addEventListener('click', closeRxView);
+
+    // Surgery Modal
+    const modalSurgery = document.getElementById('modal-surgery');
+
+    window.openSurgeryModal = function() {
+      document.getElementById('modal-surgery-title').textContent = 'Adicionar cirurgia';
+      document.getElementById('form-surgery').reset();
+      document.getElementById('surgery-id').value = '';
+      modalSurgery.classList.remove('hidden');
+      modalSurgery.classList.add('flex');
+      document.getElementById('surgery-name').focus();
+    };
+
+    window.openEditSurgeryModal = function(id) {
+      const s = (state.surgeries || []).find(item => item.id === id);
+      if (!s) return;
+      document.getElementById('modal-surgery-title').textContent = 'Editar cirurgia';
+      document.getElementById('surgery-id').value = s.id;
+      document.getElementById('surgery-name').value = s.name;
+      document.getElementById('surgery-date').value = s.date || '';
+      document.getElementById('surgery-hospital').value = s.hospital || '';
+      document.getElementById('surgery-doctor').value = s.doctor || '';
+      document.getElementById('surgery-notes').value = s.notes || '';
+      modalSurgery.classList.remove('hidden');
+      modalSurgery.classList.add('flex');
+    };
+
+    function closeSurgeryModal() {
+      modalSurgery.classList.add('hidden');
+      modalSurgery.classList.remove('flex');
+    }
+
+    window.deleteSurgery = function(id) {
+      const s = (state.surgeries || []).find(item => item.id === id);
+      if (!s) return;
+      if (!confirm(`Excluir o registro "${s.name}"?`)) return;
+      state.surgeries = state.surgeries.filter(item => item.id !== id);
+      saveState();
+      render();
+      showToast('Cirurgia removida.');
+    };
+
+    document.getElementById('form-surgery').addEventListener('submit', e => {
+      e.preventDefault();
+      if (!Array.isArray(state.surgeries)) state.surgeries = [];
+      const id = document.getElementById('surgery-id').value.trim();
+      const name = document.getElementById('surgery-name').value.trim();
+      const date = document.getElementById('surgery-date').value;
+      const hospital = document.getElementById('surgery-hospital').value.trim();
+      const doctor = document.getElementById('surgery-doctor').value.trim();
+      const notes = document.getElementById('surgery-notes').value.trim();
+
+      if (id) {
+        const idx = state.surgeries.findIndex(item => item.id === id);
+        if (idx !== -1) state.surgeries[idx] = { id, name, date, hospital, doctor, notes };
+        showToast('Cirurgia atualizada!');
+      } else {
+        state.surgeries.push({ id: 'sg_' + Date.now(), name, date, hospital, doctor, notes });
+        showToast('Cirurgia registrada!');
+      }
+      saveState();
+      closeSurgeryModal();
+      render();
+    });
+
+    document.getElementById('btn-close-surgery').addEventListener('click', closeSurgeryModal);
+    document.getElementById('btn-cancel-surgery').addEventListener('click', closeSurgeryModal);
+
+    // Health Profile / Emergency Modal
+    const modalProfile = document.getElementById('modal-profile');
+
+    window.openProfileModal = function() {
+      const p = state.profile || defaultProfile();
+      document.getElementById('prof-blood').value = p.blood || '';
+      document.getElementById('prof-plan').value = p.plan || '';
+      document.getElementById('prof-allergies').value = p.allergies || '';
+      document.getElementById('prof-conditions').value = p.conditions || '';
+      document.getElementById('prof-contact-name').value = p.contactName || '';
+      document.getElementById('prof-contact-phone').value = p.contactPhone || '';
+      modalProfile.classList.remove('hidden');
+      modalProfile.classList.add('flex');
+    };
+
+    function closeProfileModal() {
+      modalProfile.classList.add('hidden');
+      modalProfile.classList.remove('flex');
+    }
+
+    document.getElementById('form-profile').addEventListener('submit', e => {
+      e.preventDefault();
+      state.profile = {
+        blood: document.getElementById('prof-blood').value,
+        plan: document.getElementById('prof-plan').value.trim(),
+        allergies: document.getElementById('prof-allergies').value.trim(),
+        conditions: document.getElementById('prof-conditions').value.trim(),
+        contactName: document.getElementById('prof-contact-name').value.trim(),
+        contactPhone: document.getElementById('prof-contact-phone').value.trim()
+      };
+      saveState();
+      closeProfileModal();
+      render();
+      showToast('Ficha de saúde atualizada!');
+    });
+
+    document.getElementById('btn-close-profile').addEventListener('click', closeProfileModal);
+    document.getElementById('btn-cancel-profile').addEventListener('click', closeProfileModal);
+
+    // Close modals on backdrop click
+    [modalMed, modalRefill, modalRx, modalRxView, modalSurgery, modalProfile].forEach(m => {
+      m.addEventListener('click', e => {
+        if (e.target === m) {
+          m.classList.add('hidden');
+          m.classList.remove('flex');
+        }
+      });
+    });
+
+    render();
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

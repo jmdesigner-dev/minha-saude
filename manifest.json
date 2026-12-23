@@ -1,0 +1,18 @@
+{
+  "name": "Minha Saúde — Controle Pessoal",
+  "short_name": "Minha Saúde",
+  "description": "Controle pessoal de remédios, horários, estoque, reposição, receitas originais, cirurgias e ficha de emergência.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
