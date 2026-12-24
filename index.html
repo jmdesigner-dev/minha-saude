@@ -50,6 +50,10 @@
         <p id="today-label" class="text-xs text-[var(--muted-foreground)] mt-0.5"></p>
       </div>
       <div class="flex items-center gap-2">
+        <button id="btn-cloud" type="button" title="Sincronizar com Google Planilhas"
+          class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
+          Planilha
+        </button>
         <button id="btn-export" type="button" title="Exportar backup JSON"
           class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
           Backup
@@ -449,6 +453,52 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Google Sheets Sync -->
+  <div id="modal-cloud" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
+    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
+        <h2 class="text-base font-semibold text-[var(--foreground)]">Sincronizar com Google Planilhas</h2>
+        <button type="button" id="btn-close-cloud" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
+      </div>
+
+      <div class="space-y-3 text-xs text-[var(--muted-foreground)]">
+        <p>Envie ou restaure seus remédios, estoque, reposições, cirurgias e ficha de emergência direto na sua planilha:</p>
+        <div class="flex flex-wrap gap-2">
+          <a href="https://docs.google.com/spreadsheets/d/1bGslyHu_WMkvbfUUaUQAoHAukoIeTqIxGFvXsz_bCJc/edit" target="_blank" rel="noopener"
+            class="px-3 py-1.5 rounded-lg font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--link)] hover:opacity-85">
+            Abrir Google Planilha ↗
+          </a>
+          <a href="https://drive.google.com/drive/folders/1b0KePDVPJSHU0083-Une4a6Arf_RORgt" target="_blank" rel="noopener"
+            class="px-3 py-1.5 rounded-lg font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--link)] hover:opacity-85">
+            Abrir Pasta no Drive ↗
+          </a>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label for="cloud-url" class="block text-xs font-medium text-[var(--muted-foreground)]">URL do Web App (Google Apps Script)</label>
+        <input id="cloud-url" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+          class="w-full px-3 py-2 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Na planilha, vá em <strong>Extensões → Apps Script</strong>, cole o código de <code>google-apps-script.gs</code>, implante como <strong>App da Web</strong> (acesso: Qualquer pessoa) e cole a URL aqui.
+        </p>
+      </div>
+
+      <div id="cloud-status" class="hidden text-xs px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"></div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
+        <button type="button" id="btn-cloud-pull"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-85 cursor-pointer">
+          Carregar da Planilha
+        </button>
+        <button type="button" id="btn-cloud-push"
+          class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+          Enviar para Planilha
+        </button>
+      </div>
     </div>
   </div>
 
@@ -1774,8 +1824,89 @@
     document.getElementById('btn-close-profile').addEventListener('click', closeProfileModal);
     document.getElementById('btn-cancel-profile').addEventListener('click', closeProfileModal);
 
+    // Google Sheets Sync Modal
+    const SHEETS_URL_KEY = 'minha_saude_sheets_url';
+    const modalCloud = document.getElementById('modal-cloud');
+    const cloudUrlInput = document.getElementById('cloud-url');
+    const cloudStatus = document.getElementById('cloud-status');
+
+    function setCloudStatus(msg, isError) {
+      cloudStatus.textContent = msg;
+      cloudStatus.classList.remove('hidden', 'text-[var(--error)]', 'text-[var(--success)]');
+      cloudStatus.classList.add(isError ? 'text-[var(--error)]' : 'text-[var(--success)]');
+    }
+
+    document.getElementById('btn-cloud').addEventListener('click', () => {
+      cloudUrlInput.value = localStorage.getItem(SHEETS_URL_KEY) || '';
+      cloudStatus.classList.add('hidden');
+      modalCloud.classList.remove('hidden');
+      modalCloud.classList.add('flex');
+    });
+
+    function closeCloudModal() {
+      modalCloud.classList.add('hidden');
+      modalCloud.classList.remove('flex');
+    }
+    document.getElementById('btn-close-cloud').addEventListener('click', closeCloudModal);
+
+    document.getElementById('btn-cloud-push').addEventListener('click', async () => {
+      const url = cloudUrlInput.value.trim();
+      if (!url) { setCloudStatus('Cole a URL do Web App do Google Apps Script primeiro.', true); return; }
+      localStorage.setItem(SHEETS_URL_KEY, url);
+      setCloudStatus('Enviando dados para a planilha...', false);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            meds: state.meds,
+            refills: state.refills,
+            surgeries: state.surgeries,
+            profile: state.profile,
+            prescriptions: (state.prescriptions || []).map(rx => ({
+              id: rx.id, title: rx.title, date: rx.date, expires: rx.expires, medIds: rx.medIds, notes: rx.notes
+            }))
+          })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          setCloudStatus('Dados enviados com sucesso para o Google Planilhas!', false);
+          showToast('Planilha atualizada!');
+        } else {
+          setCloudStatus('Erro ao enviar: ' + (data?.error || 'resposta inesperada'), true);
+        }
+      } catch (err) {
+        setCloudStatus('Não foi possível conectar. Verifique a URL e se o acesso está como "Qualquer pessoa".', true);
+      }
+    });
+
+    document.getElementById('btn-cloud-pull').addEventListener('click', async () => {
+      const url = cloudUrlInput.value.trim();
+      if (!url) { setCloudStatus('Cole a URL do Web App do Google Apps Script primeiro.', true); return; }
+      localStorage.setItem(SHEETS_URL_KEY, url);
+      setCloudStatus('Carregando dados da planilha...', false);
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data || !data.ok) {
+          setCloudStatus('Erro ao carregar: ' + (data?.error || 'resposta inesperada'), true);
+          return;
+        }
+        if (Array.isArray(data.meds) && data.meds.length > 0) state.meds = data.meds;
+        if (Array.isArray(data.refills)) state.refills = data.refills;
+        if (Array.isArray(data.surgeries)) state.surgeries = data.surgeries;
+        if (data.profile) state.profile = { ...defaultProfile(), ...data.profile };
+        saveState();
+        render();
+        setCloudStatus('Dados carregados da planilha com sucesso!', false);
+        showToast('Dados restaurados da planilha!');
+      } catch (err) {
+        setCloudStatus('Não foi possível carregar. Verifique a URL e tente novamente.', true);
+      }
+    });
+
     // Close modals on backdrop click
-    [modalMed, modalRefill, modalRx, modalRxView, modalSurgery, modalProfile].forEach(m => {
+    [modalMed, modalRefill, modalRx, modalRxView, modalSurgery, modalProfile, modalCloud].forEach(m => {
       m.addEventListener('click', e => {
         if (e.target === m) {
           m.classList.add('hidden');
