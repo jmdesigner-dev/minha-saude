@@ -70,7 +70,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
  <div class="bar"><button id="emergency" class="panic">✚ &nbsp; Emergência</button><a class="panic" href="tel:192">SAMU 192</a></div>
  <div class="bar" style="margin-top:8px"><button id="editInfo">Minha ficha</button><button id="docs">Documentos</button></div>
  <small id="healthStatus" role="status">Lendo a ficha deste aparelho…</small>
- <small id="offline"></small>
+ <small id="offline"></small><small id="cloudState" role="status">Google desconectado · dados locais</small>
 </div>
 <dialog class="sheet" id="sos" aria-label="Ficha de emergência">
  <header><h2>Ficha de emergência</h2><button onclick="this.closest('dialog').close()">Ir ao app</button></header>
@@ -102,12 +102,22 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
 <small>Digite a senha acima e selecione o arquivo baixado do Drive. Você poderá conferir a cópia antes de decidir se quer restaurar.</small>
 <input type="file" id="protectedFile"><p id="checked" role="status"></p>
 <button id="applyCopy" hidden>Restaurar esta versão</button></details>
-<details id="apiPanel"><summary>Conexão direta com Drive · opcional</summary>
+<details id="apiPanel"><summary>Google Planilhas e Drive</summary>
+<article>
+<b>Sincronização da sessão</b>
+<p>Use a senha acima nos dois campos. A planilha e os originais no Drive serão legíveis para quem tiver acesso a eles. O backup separado é criptografado. Não compartilhe a planilha nem os arquivos.</p>
+<small>Edite pelo app em um aparelho por vez. Enquanto conectado e com o app aberto, alterações são enviadas após 5 segundos. Ao reabrir, reconecte. Se outro aparelho salvou, revise a cópia antes de restaurar.</small>
+<p id="cloudResult" role="status"></p>
+<button class="ok" id="startSheets">Conectar e sincronizar</button>
+<button hidden id="disconnect">Desconectar</button>
+</article>
+<b>Backup avulso no Drive</b>
 <div class="bar"><button id="send" class="ok">Salvar no Drive</button><button id="list">Ver versões</button></div>
 <div id="versions"></div>
 <details id="oauth"><summary>Configurar conexão</summary>
 <label>ID de cliente Google para Web<input id="client" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
-<small id="origin"></small></details></details>
+<label>Chave do Google Picker (primeira conexão)<input id="pickerKey" type="password" autocomplete="off"></label>
+<small id="origin"></small><button id="changeSheet">Escolher outra planilha na próxima conexão</button></details></details>
 <small>Backup manual. Se os dados mudarem, envie outra versão. O botão JSON do app também exporta um JSON sem criptografia.</small>
 <button id="undo" hidden>Recuperar cópia local anterior à restauração</button>
 </section></dialog>
@@ -711,18 +721,23 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       el('offline').textContent='Salvando neste aparelho…';
       status();
       const copy=structuredClone(state);
-      pending=pending.then(()=>commit(copy)).then(()=>{state.revision=revision;el("offline").textContent="Salvo neste aparelho. Backup manual pendente."});
+      pending=pending.then(()=>commit(copy)).then(()=>{state.revision=revision;el("offline").textContent="Salvo neste aparelho.";queueCloud()});
       pending.catch(err=>{
         if(!blocked){blocked=true;alert(err.message+' Alterações não salvas. Exporte um JSON e reabra o app.')}
       });
       return pending;
     }
-    async function restore(x){
+    async function restore(x,source=null){
       validate(x);
       if(x.meds.length && x.meds.every(demo) && !x.surgeries.length && !x.documents.length && !x.prescriptions.length && !Object.values(x.profile).some(Boolean)) throw Error('Arquivo apenas com itens de demonstração. Restauração bloqueada.');
       if(!confirm('Neste aparelho: '+summary(state)+'\nCópia escolhida: '+summary(x)+'\nSubstituir os dados locais? A versão anterior ficará guardada neste aparelho.'))return;
       x.reviewed=null;
-      await pending;await commit(x,true);location.reload();
+      await pending;await commit(x,true);
+      disconnect();
+      const previousBook=localStorage.getItem('msSheetId');
+      if(previousBook)localStorage.removeItem(stamp(previousBook));
+      if(source)localStorage.setItem(stamp(source.id),source.head);
+      location.reload();
     }
 
     function showToast(msg) {
@@ -2070,7 +2085,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       }catch(e){el('checked').textContent=e.message}
     };
     el('applyCopy').onclick=async()=>{try{await restore(checkedCopy)}catch(e){el('checked').textContent=e.message}};
-    el('drive').onclose=()=>{clearProtected();el('apiPanel').open=false;el('pass').value=el('repeat').value='';el('versions').replaceChildren()};
+    el('drive').onclose=()=>{el('pickerKey').value='';clearProtected();el('apiPanel').open=false;el('pass').value=el('repeat').value='';el('versions').replaceChildren()};
     el('undo').onclick=async()=>{try{await restore(await read('previous'))}catch(e){sync(e.message)}};
     const bytes=new TextEncoder();
     async function derive(password,salt){
@@ -2087,6 +2102,202 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(20,32)},await derive(password,data.slice(4,20)),data.slice(32)))}
       catch{throw Error('Senha incorreta ou cópia danificada.')}
     }
+    // OAuth and the backup password stay in memory for this session only.
+    const columns={"Perfil":["Campo","Valor"],"Remédios":["ID","Nome","Miligramagem","Unidade","Estoque","Dose por vez","Horários","Dias p/ alerta","Observações","Situação","Médico","Substitui (ID)"],"Controle Diário":["Data","ID do remédio","Horário previsto","Marcado"],"Reposições":["Data","Remédio","Miligramagem","Quantidade","Unidade","Observação","ID","ID do remédio"],"Histórico":["Registro","Ação","Antes","Depois","Receitas"],"Receitas":["ID","Título / Médico","Data","Validade","Remédios vinculados","Link no Drive","Observações"],"Cirurgias":["ID","Cirurgia / Procedimento","Data","Hospital / Clínica","Cirurgião / Médico","Observações"],"Exames":["ID","Título","Data","Link no Drive"],"Documentos":["ID","Categoria","Título","Data","Link no Drive"],"Ficha de Emergência":["Campo","Valor"],"Versões":["Versão","Data UTC","Revisão local","Backup criptografado (ID)","Assinatura dos dados","Versão anterior"]};
+    const names=Object.keys(columns), ledger=names.at(-1);
+    const cloudInfo=message=>{if(el('drive').open)sync(message);el('cloudState').textContent=message;el('cloudResult').textContent=message};
+    let session=null,autoTimer,busyCloud=false,seq=0;
+    function disconnect(message='Conexão encerrada. Os dados continuam neste aparelho.'){
+      seq++;session=null;clearTimeout(autoTimer);el('disconnect').hidden=true;cloudInfo(message);
+    }
+    function queueCloud(){
+      if(!session?.ready)return;
+      clearTimeout(autoTimer);
+      cloudInfo('Alterações locais pendentes de envio.');
+      autoTimer=setTimeout(()=>pushCloud(session),5000);
+    }
+    window.addEventListener('online',queueCloud);
+    function stamp(id){return 'minhaSaudeSheets:'+id}
+    function fingerprint(data){
+      return crypto.subtle.digest('SHA-256',data).then(b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join(''));
+    }
+    async function callGoogle(s,url,options={}){
+      if(s!==session||Date.now()>s.expires)throw Error('Sessão expirada. Reconecte para sincronizar.');
+      const r=await fetch(url,{...options,signal:AbortSignal.timeout(90000),cache:'no-store',headers:{...options.headers,Authorization:'Bearer '+s.token}});
+      if(!r.ok)throw Error('Google '+r.status+'. Verifique a autorização e as APIs. Cópia local preservada.');
+      if(s!==session)throw Error('Conexão encerrada.');
+      return r;
+    }
+    async function jsonGoogle(s,url,options){return (await callGoogle(s,url,options)).json()}
+    async function privateFile(s,id){
+      if(!/^[\w-]+$/.test(id))throw Error('Arquivo inválido.');
+      const f=await jsonGoogle(s,api+'/'+id+'?fields=id,ownedByMe,shared,trashed,name');
+      if(!f.ownedByMe||f.shared!==false||f.trashed)throw Error('Use apenas arquivos privados da sua conta.');
+      return f;
+    }
+    async function uploadPrivate(s,meta,body){
+      const boundary='ms'+crypto.randomUUID();
+      const payload=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(meta),'\r\n--'+boundary+'\r\nContent-Type: '+body.type+'\r\n\r\n',body,'\r\n--'+boundary+'--\r\n'],{type:'multipart/related; boundary='+boundary});
+      const f=await jsonGoogle(s,'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',body:payload});
+      await privateFile(s,f.id);
+      const data=await (await callGoogle(s,api+'/'+f.id+'?alt=media')).arrayBuffer();
+      if(await fingerprint(data)!==await fingerprint(await body.arrayBuffer()))throw Error('Falha ao conferir arquivo no Drive.');
+      return f.id;
+    }
+    async function originals(s,x){
+      const links=new Map();
+      for(const f of [...x.documents,...x.prescriptions]){
+        if(!f.dataUrl)continue;
+        const raw=atob(f.dataUrl.split(',')[1]), buf=new Uint8Array(raw.length);
+        for(let i=0;i<raw.length;i++)buf[i]=raw.charCodeAt(i);
+        const hash=await fingerprint(buf),type=f.dataUrl.slice(5,f.dataUrl.indexOf(';'));
+        const q="trashed=false and appProperties has { key='msOriginal' and value='"+hash+"' }";
+        const found=await jsonGoogle(s,api+'?'+new URLSearchParams({q,fields:'files(id,ownedByMe,shared)'}));
+        let id=found.files.find(a=>a.ownedByMe&&a.shared===false)?.id;
+        if(id){
+          const bytes=await (await callGoogle(s,api+'/'+id+'?alt=media')).arrayBuffer();
+          if(await fingerprint(bytes)!==hash)id=null;
+        }
+        if(!id)id=await uploadPrivate(s,{name:'Minha Saúde - '+f.fileName,appProperties:{msOriginal:hash}},new Blob([buf],{type}));
+        links.set(f.id,'https://drive.google.com/open?id='+id);
+      }
+      return links;
+    }
+    function tables(x,links){
+      const p=x.profile;
+      const data=[
+        [['Nome',p.fullName],['Nascimento',p.birth],['Convênio',p.plan]],
+        x.meds.map(m=>[m.id,m.name,m.mg,m.unit,m.stock,m.dose,m.times.join(', '),m.alertDays,m.notes,labels[phase(m)],m.prescriber,m.replaces]),
+        Object.entries(x.taken).flatMap(([d,v])=>Object.entries(v).map(([key,b])=>[d,...key.split('@'),b?'Sim':'Não'])),
+        x.refills.map(r=>[r.date,r.medName,r.mg,r.qty,r.unit,r.note,r.id,r.medId]),
+        x.changes.map(c=>[c.when,c.action,JSON.stringify(c.before),JSON.stringify(c.after),c.prescriptions?.join(', ')]),
+        x.prescriptions.map(f=>[f.id,f.title,f.date,f.expires,f.medIds?.join(', '),links.get(f.id),f.notes]),
+        x.surgeries.map(a=>[a.id,a.name,a.date,a.hospital,a.doctor,a.notes]),
+        x.documents.filter(d=>d.category==='Exame').map(d=>[d.id,d.title,d.date,links.get(d.id)]),
+        x.documents.filter(d=>d.category!=='Exame').map(d=>[d.id,d.category,d.title,d.date,links.get(d.id)]),
+        [['Tipo sanguíneo',p.blood],['Alergias',p.allergies],['Condições / Diagnósticos',p.conditions],['Plano de saúde / Carteirinha',p.plan],['Contato de emergência (nome e telefone)',[p.contactName,p.contactPhone].filter(Boolean).join(' · ')],['Conferência',x.reviewed]]
+      ];
+      return data.map((rows,i)=>[columns[names[i]],...rows.map(row=>row.map(v=>String(v??'')))]);
+    }
+    const tableHash=rows=>fingerprint(bytes.encode(JSON.stringify(rows.map(t=>t.map(r=>{const a=[...r];while(a.at(-1)==='')a.pop();return a})))));
+    async function inspectBook(s){
+      const f=await privateFile(s,s.id);
+      const base='https://sheets.googleapis.com/v4/spreadsheets/'+s.id;
+      const book=await jsonGoogle(s,base+'?fields=sheets(properties(sheetId,title,gridProperties))');
+      const props=names.map(n=>book.sheets.find(t=>t.properties.title===n)?.properties);
+      if(props.some(p=>!p))throw Error('Selecione a planilha preparada do Minha Saúde.');
+      const params=new URLSearchParams({valueRenderOption:'FORMULA'});
+      names.forEach(n=>params.append('ranges',"'"+n+"'!A:Z"));
+      const res=await jsonGoogle(s,base+'/values:batchGet?'+params);
+      const rows=res.valueRanges.map(v=>v.values||[]);
+      if(rows.some((t,i)=>JSON.stringify(t[0])!==JSON.stringify(columns[names[i]])))throw Error('Cabeçalhos incompatíveis. Nenhum registro enviado.');
+      const history=rows.pop(),last=history.length>1?history.at(-1):null;
+      const hash=await tableHash(rows);
+      const expected=['Tipo sanguíneo','Alergias','Condições / Diagnósticos','Plano de saúde / Carteirinha','Contato de emergência (nome e telefone)'];
+      if(last?hash!==last[4]:rows.some((t,i)=>i===9?t.slice(1).some((r,j)=>r.length>1||r[0]!==expected[j]):t.length>1))throw Error('Alterações externas detectadas na planilha. Envio interrompido para preservar os dados.');
+      return {base,props,rows,last,history,title:f.name};
+    }
+    const sheetRows=rows=>rows.map(r=>({values:r.map(v=>({userEnteredValue:{stringValue:String(v)}}))}));
+    async function pushCloud(s){
+      if(!s||s!==session||!s.ready)return;
+      if(busyCloud){queueCloud();return}
+      if(!navigator.onLine){cloudInfo('Offline. Envio pendente ao reconectar.');return}
+      busyCloud=true;
+      try{
+        await pending;
+        const x=structuredClone(state);
+        if(x.meds.some(demo)||!revision&&!legacy)throw Error('Confira os dados locais antes de enviar.');
+        cloudInfo('Conferindo versões e arquivos…');
+        const b=await inspectBook(s);
+        if((b.last?.[0]||'')!==s.head)throw Error('Outra versão foi salva. Confira a nuvem antes de continuar.');
+        if(x.revision&&x.revision===s.saved){cloudInfo('Última versão conferida.');return}
+        const links=await originals(s,x),rows=tables(x,links);
+        const now=new Date().toISOString(),v=crypto.randomUUID(),hash=await tableHash(rows);
+        const snapshot=await encryptBackup(s.password,JSON.stringify(x));
+        const file=await uploadPrivate(s,{name:'Minha Saude '+now+'.msbackup',appProperties:{msBackup:'v1'}},snapshot);
+        const requests=[];
+        // The unique range for the previous version makes concurrent commits mutually exclusive.
+        requests.push({addNamedRange:{namedRange:{name:'ms_lock_'+(s.head||'origin').replaceAll('-','_'),range:{sheetId:b.props.at(-1).sheetId,startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});
+        rows.forEach((t,i)=>{
+          const {sheetId,gridProperties:g}=b.props[i],end=Math.max(t.length,b.rows[i].length);
+          if(end<=1)return;
+          if(end>g.rowCount)requests.push({appendDimension:{sheetId,dimension:'ROWS',length:end-g.rowCount}});
+          requests.push({updateCells:{range:{sheetId,startRowIndex:1,endRowIndex:end,startColumnIndex:0,endColumnIndex:t[0].length},rows:sheetRows(t.slice(1)),fields:'userEnteredValue'}});
+        });
+        requests.push({appendCells:{sheetId:b.props.at(-1).sheetId,rows:sheetRows([[v,now,x.revision||'',file,hash,s.head]]),fields:'userEnteredValue'}});
+        const fresh=await inspectBook(s);
+        if((fresh.last?.[0]||'')!==s.head)throw Error('Versão alterada em outro aparelho. Envio cancelado.');
+        await jsonGoogle(s,b.base+':batchUpdate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requests})});
+        const check=await inspectBook(s);
+        if(check.last?.[0]!==v||check.last[4]!==hash)throw Error('Não foi possível confirmar a gravação.');
+        s.head=v;s.saved=x.revision;
+        localStorage.setItem(stamp(s.id),v);
+        cloudInfo('Planilha e Drive conferidos em '+new Date().toLocaleString('pt-BR')+'.');
+        if(x.revision!==state.revision)queueCloud();
+      }catch(e){if(session===s)disconnect(e.message+' Envio pausado. Reconecte.')}
+      finally{busyCloud=false}
+    }
+    async function connectSheets(){
+      if(busyCloud)return cloudInfo('Aguarde o término do envio.');
+      const client_id=el('client').value.trim(),password=el('pass').value;
+      if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(client_id)||password.length<12||password!==el('repeat').value)return cloudInfo('Confira o ID de cliente e digite a senha duas vezes.');
+      if(!window.google?.accounts?.oauth2)return cloudInfo('Aguarde o carregamento do Google.');
+      const id=localStorage.getItem('msSheetId')||'', pickerKey=el('pickerKey').value.trim();
+      if(!id&&!pickerKey)return cloudInfo('Informe a chave restrita do Google Picker na primeira conexão.');
+      disconnect('Aguardando autorização…');
+      const attempt=seq;
+      try{
+        const r=await new Promise((ok,fail)=>{
+          const cancel=()=>fail(Error('Autorização cancelada.'));
+          google.accounts.oauth2.initTokenClient({client_id,scope,include_granted_scopes:false,error_callback:cancel,callback:r=>r.access_token?ok(r):cancel()}).requestAccessToken();
+        });
+        if(seq!==attempt)return;
+        const s=session={id,token:r.access_token,password,expires:Date.now()+(Number(r.expires_in||3600)-45)*1000};
+        el('disconnect').hidden=false;
+        setTimeout(()=>{if(session===s)disconnect('Sessão encerrada. Reconecte para enviar novas alterações.')},Math.max(1,s.expires-Date.now()));
+        if(!id){
+          if(!window.gapi)await new Promise((ok,fail)=>{
+            const js=document.createElement('script');js.src='https://apis.google.com/js/api.js';js.onload=ok;js.onerror=()=>fail(Error('Google Picker indisponível.'));document.head.append(js);
+          });
+          await new Promise((ok,fail)=>gapi.load('picker',{callback:ok,onerror:()=>fail(Error('Erro ao abrir seletor.')),timeout:15000,ontimeout:()=>fail(Error('Tempo esgotado.'))}));
+          el('drive').close();
+          try{
+            s.id=await new Promise((ok,fail)=>{
+              const view=new google.picker.DocsView(google.picker.ViewId.SPREADSHEETS);
+              new google.picker.PickerBuilder().addView(view).setDeveloperKey(pickerKey).setAppId(client_id.split('-')[0]).setOAuthToken(r.access_token).setCallback(result=>{
+                if(result.action==='picked')ok(result.docs[0].id);
+                if(result.action==='cancel')fail(Error('Seleção cancelada.'));
+              }).build().setVisible(true);
+            });
+          }finally{if(!el('drive').open)el('drive').showModal()}
+        }
+        el('apiPanel').open=true;
+        const book=await inspectBook(s);
+        if(session!==s)return;
+        localStorage.setItem('msSheetId',s.id);localStorage.setItem('msDriveClient',client_id);
+        s.head=book.last?.[0]||'';
+        if(book.last){
+          const file=book.last[3];
+          await privateFile(s,file);
+          const remote=validate(JSON.parse(await decryptBackup(password,await (await callGoogle(s,api+'/'+file+'?alt=media')).arrayBuffer())));
+          if(session!==s)return;
+          if(localStorage.getItem(stamp(s.id))!==s.head){
+            if(!confirm('Existe uma versão na nuvem de '+book.last[1]+' com '+summary(remote)+'. Conferir a restauração neste aparelho? Cancelar preserva as duas versões sem enviar dados.'))return disconnect();
+            await restore(remote,{id:s.id,head:s.head});disconnect();return;
+          }
+          s.saved=book.last[2];
+        }
+        if(!confirm('Ativar envio nesta sessão para '+book.title+'? Os registros serão legíveis na planilha e os arquivos originais ficarão privados no Drive. O backup completo será criptografado.\n\n'+summary(state)))return disconnect();
+        el('pass').value=el('repeat').value='';clearProtected();
+        if(!revision&&!legacy)return disconnect('Cadastre os dados locais antes de enviar.');
+        s.ready=true;
+        await pushCloud(s);
+      }catch(e){if(attempt===seq)disconnect(e.message)}
+    }
+    el('startSheets').onclick=connectSheets;
+    el('disconnect').onclick=()=>disconnect();
+    el('changeSheet').onclick=()=>{disconnect('Selecione a planilha novamente ao conectar.');localStorage.removeItem('msSheetId')};
+
     async function driveAction(mode,id){
       const client_id=el('client').value.trim(), password=el('pass').value;
       if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(client_id))return sync('Configure o ID de cliente Google.');
