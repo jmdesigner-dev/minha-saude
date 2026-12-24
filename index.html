@@ -136,6 +136,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       </div>
     </header>
 
+    <div id="transitions" role="status"></div>
     <!-- Navigation Tabs (Prominent Sticky Top Menu) -->
     <nav class="sticky top-2 z-30 flex items-center gap-1 overflow-x-auto no-scrollbar p-1.5 rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm" role="tablist" aria-label="Menu principal">
       <button type="button" data-tab="dashboard" class="tab-btn whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer">
@@ -187,7 +188,17 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
   </div>
 
   <!-- Modal: Add / Edit Medication -->
-  <div id="modal-med" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
+  <style>
+  .phaseTag{font:600 13px system-ui;color:#006454;background:#e1f7ef;border-radius:7px;padding:5px 9px;display:inline-block}
+  .phaseTag.waiting,.switchBox{color:#804506;background:#fff2d6}
+  .phaseTag.stopped{background:#edf0f4;color:#425065}
+  .switchBox{padding:12px;border-radius:12px;font-size:14px;margin-top:8px}
+  .switchBox .switchBox{padding:0}
+  .switchBox button,#historyBtn{font-weight:600;padding:10px 14px;border-radius:10px;color:#115e59;background:white;border:1px solid #bdd1d0;margin-top:6px}
+  .therapyField{display:block;font-size:14px}.therapyField input,.therapyField select{display:block;width:100%;border:1px solid #bac9ce;border-radius:10px;padding:10px;background:white;margin-top:4px}
+  </style>
+  <dialog id="timeline" class="sheet" aria-label="Histórico de tratamento"><header><h2>Histórico de tratamento</h2><button onclick="this.closest('dialog').close()">Voltar</button></header><section><small>Datas de registro das alterações neste aplicativo.</small><div id="entries"></div></section></dialog>
+  <div id="modal-med"  class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
     <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
       <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
         <h2 id="modal-med-title" class="text-base font-semibold text-[var(--foreground)]">Adicionar remédio</h2>
@@ -196,6 +207,9 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
 
       <form id="form-med" class="space-y-3.5">
         <input type="hidden" id="med-id" />
+        <label class="therapyField">Situação<select id="phase"><option value="active">Em uso</option><option value="waiting">Aguardando início</option><option value="stopped">Descontinuado</option></select></label>
+        <label id="linkBox" class="therapyField" hidden>Vai substituir qual medicamento?<select id="replaces"></select></label>
+        <small>Apenas os medicamentos em uso aparecem na ficha de emergência e em Hoje. As receitas originais permanecem disponíveis.</small>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="sm:col-span-2">
@@ -250,7 +264,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         </div>
 
         <div>
-          <label for="med-notes" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Observações (opcional)</label>
+          <label class="therapyField">Médico responsável (opcional)<input type="text" id="prescriber"></label><label for="med-notes" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Observações (opcional)</label>
           <input id="med-notes" type="text" placeholder="Ex: Tomar em jejum / Após o almoço"
             class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
         </div>
@@ -553,6 +567,8 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         x[k]??=[];
         if(!Array.isArray(x[k])) throw Error('Lista inválida: '+k);
       }
+      x.changes??=[];
+      if(!Array.isArray(x.changes)||x.meds.some(m=>!['active','waiting','stopped'].includes(m.phase??'active')))throw Error('Situação ou histórico inválido.');
       x.profile??={}; x.taken??={};
       const fail=()=>{throw Error('Registro incompatível. O original foi preservado.')};
       for(const obj of [x.profile,x.taken]) if(typeof obj!=='object'||Array.isArray(obj)) fail();
@@ -591,6 +607,78 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
       });
     }
+    const labels={active:'Em uso',waiting:'Aguardando início',stopped:'Descontinuado'};
+    const phase=m=>m.phase||'active';
+    const active=m=>phase(m)==='active'&&!demo(m);
+    const current=()=>state.meds.filter(active);
+    const byId=id=>state.meds.find(m=>m.id===id);
+    const describe=m=>[m.name,m.mg].join(' · ');
+    function logChange(before,after,action){
+      const prescriptions=state.prescriptions.filter(r=>r.medIds?.includes((after||before).id)).map(r=>r.title);
+      state.changes.unshift({prescriptions,when:new Date().toISOString(),before:before?structuredClone(before):null,after:after?structuredClone(after):null,action});
+    }
+    function setupTreatment(m){
+      el('modal-med').firstElementChild.scrollTop=0;
+      el('phase').value=m?phase(m):'active';
+      el('prescriber').value=m?.prescriber||'';
+      const select=el('replaces');
+      select.replaceChildren(new Option('Sem substituição vinculada',''));
+      for(const old of current())if(old.id!==m?.id)select.add(new Option(describe(old),old.id));
+      select.value=m?.replaces||'';
+      el('phase').onchange=()=>{el('linkBox').hidden=el('phase').value!=='waiting'};
+      el('phase').onchange();
+    }
+    function changeText(m){
+      if(!m)return '';
+      return escapeHtml([describe(m),labels[phase(m)],m.dose+' '+m.unit+' por vez',(m.times||[]).join(', '),m.prescriber,m.notes].filter(Boolean).join(' · '));
+    }
+    window.showTreatmentHistory=function(){
+      el('entries').innerHTML=state.changes.map(c=>'<article><b>'+escapeHtml(c.action)+'</b><small>'+escapeHtml(new Date(c.when).toLocaleString('pt-BR'))+'</small>'+(c.before?'<p>Antes: '+changeText(c.before)+'</p>':'')+(c.after?'<p>Depois: '+changeText(c.after)+'</p>':'')+(c.prescriptions?.length?'<small>Receitas vinculadas: '+escapeHtml(c.prescriptions.join(', '))+'</small>':'')+'</article>').join('')||'Nenhuma alteração registrada desde esta atualização.';
+      el('timeline').showModal();
+    }
+    function archiveToday(id){
+      const date=getTodayKey(),day=state.taken[date]||{};
+      for(const key of Object.keys(day))if(key.startsWith(id+'@')){
+        state.priorCourseDoses??=[];
+        state.priorCourseDoses.push({date,slot:key,value:day[key]});
+        delete day[key];
+      }
+    }
+    function prepareChange(next,old){
+      if(next.phase==='waiting'&&next.replaces){
+        const target=byId(next.replaces);
+        if(!target||!active(target)||target.id===next.id||state.meds.some(x=>x.id!==next.id&&x.replaces===target.id&&phase(x)==='waiting')){
+          alert('Selecione um medicamento em uso sem outra troca pendente.');return false;
+        }
+      }
+      if(old&&active(old)&&next.phase!=='active'&&state.meds.some(m=>phase(m)==='waiting'&&m.replaces===old.id)){
+        alert('Há uma troca vinculada. Use Confirmar troca no item aguardando ou remova o vínculo primeiro.');return false;
+      }
+      if(old&&phase(old)==='waiting'&&old.replaces&&next.phase==='active'){
+        alert('Use Confirmar troca no cartão do medicamento para atualizar os dois registros juntos.');return false;
+      }
+      if(old&&phase(old)!==next.phase&&!confirm(describe(next)+'\n'+labels[phase(old)]+' → '+labels[next.phase]+'\nConfirma a mudança no seu registro de uso?'))return false;
+      return true;
+    }
+    window.confirmSwitch=async id=>{
+      const next=byId(id),old=byId(next?.replaces);
+      if(!next||phase(next)!=='waiting'||demo(next)||!old||!active(old)||blocked)return;
+      if(!confirm('Confirme apenas se a troca já aconteceu conforme a orientação médica.\n\nSai de uso: '+describe(old)+'\nEntra em uso: '+describe(next)+'\n\nAtualizar a ficha e os horários? Nenhuma dose será marcada.'))return;
+      // A previous course of this same entry must not mark the new course as taken.
+      archiveToday(next.id);
+      const end={...old,phase:'stopped'},start={...next,phase:'active',replaces:''};
+      logChange(old,end,'Troca • encerramento');logChange(next,start,'Troca • início');
+      state.meds=state.meds.map(m=>m===old?end:m===next?start:m);
+      await saveState();render();showToast('Troca registrada.');
+    };
+    function switchAction(m){
+      const target=byId(m.replaces);
+      if(phase(m)!=='waiting'||!target||!active(target))return '';
+      return '<div class="switchBox">Substitui '+escapeHtml(describe(target))+'<br><button type="button" onclick="confirmSwitch(\''+m.id+'\')">Confirmar troca</button></div>';
+    }
+    function renderTransitions(){
+      el('transitions').innerHTML=state.meds.filter(m=>phase(m)==='waiting'&&m.replaces&&current().some(t=>t.id===m.replaces&&Number(t.stock)<=0)).map(m=>'<div class="switchBox"><b>Estoque zerado • '+escapeHtml(describe(byId(m.replaces)))+'</b><br>'+escapeHtml(describe(m))+' aguarda início. O estoque não altera seu tratamento. Só confirme se a troca já ocorreu.'+switchAction(m)+'</div>').join('');
+    }
     const legacy=localStorage.getItem(STORAGE_KEY);
     const stored=await read('current');
     let state=validate(stored || (legacy?JSON.parse(legacy):{meds:[]}));
@@ -602,7 +690,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       return x.meds.length+' remédios, '+x.surgeries.length+' cirurgias, '+x.prescriptions.length+' receitas, '+x.documents.length+' outros anexos';
     }
     function status(){
-      el('healthStatus').textContent=summary(state)+' • '+(state.reviewed?'Ficha conferida em '+new Date(state.reviewed).toLocaleDateString('pt-BR'):'Ficha pendente de conferência')+(state.meds.some(demo)?' • Revise os itens de demonstração em Estoque.':'')+(state.legacyExamples?' • Histórico de demonstração separado para revisão.':'');
+      el('healthStatus').textContent=summary(state)+' • '+(state.reviewed?'Ficha conferida em '+new Date(state.reviewed).toLocaleDateString('pt-BR'):'Confira em Estoque quais medicamentos estão em uso')+(state.meds.some(demo)?' • Revise os itens de demonstração em Estoque.':'')+(state.legacyExamples?' • Histórico de demonstração separado para revisão.':'');
     }
     function commit(next,restore=false){
       return new Promise((resolve,reject)=>{
@@ -707,7 +795,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       const todayKey = getTodayKey();
       const takenToday = state.taken[todayKey] || {};
       const items = [];
-      for (const med of state.meds) {
+      for (const med of current()) {
         for (const time of (med.times || [])) {
           const slotId = `${med.id}@${time}`;
           items.push({
@@ -723,8 +811,8 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     }
 
     function renderSummary() {
-      const totalMeds = state.meds.length;
-      const statuses = state.meds.map(getStatus);
+      const totalMeds = current().length;
+      const statuses = current().map(getStatus);
       const lowCount = statuses.filter(s => s.key === 'critico' || s.key === 'atencao').length;
       const critCount = statuses.filter(s => s.key === 'critico').length;
       const schedule = getTodaySchedule();
@@ -750,7 +838,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       `;
 
       const alertBanner = document.getElementById('alert-banner');
-      const urgentMeds = state.meds
+      const urgentMeds = current()
         .map(m => ({ med: m, status: getStatus(m) }))
         .filter(x => x.status.key !== 'ok')
         .sort((a, b) => a.status.days - b.status.days);
@@ -877,6 +965,8 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     function renderEstoqueTab() {
       const filtered = state.meds.filter(med => {
         const status = getStatus(med);
+        if(['active','waiting','stopped'].includes(stockFilter)&&phase(med)!==stockFilter)return false;
+        if(['ok','critico','repor'].includes(stockFilter)&&!active(med))return false;
         if (stockFilter === 'repor' && status.key === 'ok') return false;
         if (stockFilter === 'critico' && status.key !== 'critico') return false;
         if (stockFilter === 'ok' && status.key !== 'ok') return false;
@@ -888,13 +978,14 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       }).sort((a, b) => calcDaysLeft(a) - calcDaysLeft(b));
 
       let html = `
-        <div class="flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+        <button id="historyBtn" onclick="showTreatmentHistory()">Histórico de tratamento</button>
+        <div class="space-y-2">
           <input id="search-input" type="search" value="${escapeHtml(searchQuery)}" placeholder="Buscar por nome ou mg..."
             oninput="onSearch(this.value)"
             class="w-full sm:w-64 px-3 py-2 rounded-lg text-xs sm:text-sm border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div class="flex flex-wrap items-center gap-1.5">
             ${[
-              ['todos', 'Todos'],
+              ['todos', 'Todos'],['active','Em uso'],['waiting','Aguardando início'],['stopped','Descontinuado'],
               ['repor', 'Para repor'],
               ['critico', 'Crítico'],
               ['ok', 'Em dia']
@@ -926,13 +1017,13 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         const daysText = status.days === Infinity ? '—' : status.days <= 0 ? 'Acabou' : `${status.days} ${status.days === 1 ? 'dia' : 'dias'}`;
         html += `
           <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col justify-between gap-3">
-            <div class="space-y-2">
+            <div class="space-y-2"><span class="phaseTag ${phase(med)}">${labels[phase(med)]}</span>${switchAction(med)}
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <h3 class="text-sm font-semibold text-[var(--foreground)] truncate">${demo(med)?"[EXEMPLO] ":""}${escapeHtml(med.name)}</h3>
                   <p class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(med.mg)} · ${formatNum(med.dose)} ${escapeHtml(med.unit)} por dose</p>
                 </div>
-                ${getStatusBadgeHtml(status)}
+                ${active(med)?getStatusBadgeHtml(status):''}
               </div>
 
               <div class="grid grid-cols-3 gap-2 pt-2 border-t border-[var(--border)] text-xs">
@@ -942,11 +1033,11 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
                 </div>
                 <div>
                   <span class="block text-[var(--muted-foreground)]">Duração</span>
-                  <span class="font-semibold tabular-nums ${status.key === 'critico' ? 'text-[var(--error)]' : status.key === 'atencao' ? 'text-[var(--warning)]' : 'text-[var(--foreground)]'}">${daysText}</span>
+                  <span class="font-semibold tabular-nums ${status.key === 'critico' ? 'text-[var(--error)]' : status.key === 'atencao' ? 'text-[var(--warning)]' : 'text-[var(--foreground)]'}">${active(med)?daysText:'—'}</span>
                 </div>
                 <div>
                   <span class="block text-[var(--muted-foreground)]">Uso/dia</span>
-                  <span class="font-semibold tabular-nums text-[var(--foreground)]">${formatNum(daily)} ${escapeHtml(med.unit)}</span>
+                  <span class="font-semibold tabular-nums text-[var(--foreground)]">${active(med)?formatNum(daily):'—'} ${escapeHtml(med.unit)}</span>
                 </div>
               </div>
 
@@ -960,7 +1051,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
             </div>
 
             <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--border)]">
-              <button type="button" onclick="openRefillModal('${med.id}')"
+              <button type="button" ${active(med)?'':'hidden'} onclick="openRefillModal('${med.id}')"
                 class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer">
                 + Repor estoque
               </button>
@@ -983,7 +1074,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     }
 
     function renderReposicaoTab() {
-      const toRefill = state.meds
+      const toRefill = current()
         .map(m => ({ med: m, status: getStatus(m) }))
         .sort((a, b) => a.status.days - b.status.days);
 
@@ -1228,7 +1319,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       const p = state.profile || defaultProfile();
       const schedule = getTodaySchedule();
       const takenCount = schedule.filter(i => i.taken).length;
-      const urgentMeds = state.meds.filter(m => getStatus(m).key !== 'ok');
+      const urgentMeds = current().filter(m => getStatus(m).key !== 'ok');
       const surgeriesSorted = [...(state.surgeries || [])].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const latestSurgery = surgeriesSorted[0];
       const rxList = state.prescriptions || [];
@@ -1286,7 +1377,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
               <span class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">Remédios</span>
               <span class="text-xs text-[var(--link)] font-medium">Abrir →</span>
             </div>
-            <div class="text-xl font-semibold tabular-nums text-[var(--foreground)]">${state.meds.length} em uso</div>
+            <div class="text-xl font-semibold tabular-nums text-[var(--foreground)]">${current().length} em uso</div>
             <div class="text-xs text-[var(--muted-foreground)] tabular-nums">
               Hoje: ${takenCount}/${schedule.length} doses${urgentMeds.length > 0 ? ` · <span class="text-[var(--warning)] font-medium">${urgentMeds.length} p/ repor</span>` : ''}
             </div>
@@ -1324,10 +1415,10 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
               <h3 class="text-xs font-semibold text-[var(--foreground)] uppercase tracking-wide">Lista de remédios em uso</h3>
               <button type="button" onclick="switchTab('estoque')" class="text-xs text-[var(--link)] hover:underline cursor-pointer">Ver estoque</button>
             </div>
-            ${state.meds.length === 0
+            ${current().length === 0
               ? `<p class="p-4 text-xs text-[var(--muted-foreground)]">Nenhum remédio cadastrado.</p>`
               : `<div class="divide-y divide-[var(--border)]">
-                  ${state.meds.map(m => `
+                  ${current().map(m => `
                     <div class="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
                       <div class="min-w-0">
                         <span class="font-medium text-[var(--foreground)]">${escapeHtml(m.name)}</span>
@@ -1362,7 +1453,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     }
 
     function render() {
-      renderTodayLabel();
+      renderTransitions();renderTodayLabel();
       renderSummary();
       renderTabs();
       const container = document.getElementById('tab-content');
@@ -1403,6 +1494,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       if (!med) return;
 
       if(demo(med)){alert("Item de exemplo. Confira primeiro em Estoque → Editar.");render();return}
+      if(!active(med))return;
       const wasTaken = Boolean(state.taken[todayKey][slotId]);
       const dose = Number(med.dose) || 1;
       if (wasTaken) {
@@ -1422,7 +1514,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     const modalMed = document.getElementById('modal-med');
     function openAddModal() {
       document.getElementById('modal-med-title').textContent = 'Adicionar remédio';
-      document.getElementById('form-med').reset();
+      document.getElementById('form-med').reset();setupTreatment();
       document.getElementById('med-id').value = '';
       document.getElementById('med-dose').value = '1';
       document.getElementById('med-alert-days').value = '7';
@@ -1435,7 +1527,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       const med = state.meds.find(m => m.id === medId);
       if (!med) return;
       document.getElementById('modal-med-title').textContent = 'Editar remédio';
-      document.getElementById('med-id').value = med.id;
+      setupTreatment(med);document.getElementById('med-id').value = med.id;
       document.getElementById('med-name').value = med.name;
       document.getElementById('med-mg').value = med.mg;
       document.getElementById('med-unit').value = med.unit;
@@ -1456,8 +1548,9 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     window.deleteMed = function(medId) {
       const med = state.meds.find(m => m.id === medId);
       if (!med) return;
-      if (!confirm(`Excluir "${med.name} (${med.mg})"?`)) return;
-      state.meds = state.meds.filter(m => m.id !== medId);
+      if(state.meds.some(m=>m.replaces===medId&&phase(m)==='waiting'))return alert('Desvincule a troca pendente antes de excluir.');
+      if (!confirm(`Para manter o cadastro, edite a situação para Descontinuado. Excluir "${med.name} (${med.mg})"?`)) return;
+      logChange(med,null,"Exclusão");state.meds = state.meds.filter(m => m.id !== medId);
       saveState();
       render();
       showToast('Remédio removido.');
@@ -1485,17 +1578,23 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       const uniqueTimes = [...new Set(times)].sort();
       const notes = document.getElementById('med-notes').value.trim();
 
+      if(uniqueTimes.some(t=>!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))return alert('Confira os horários no formato 00:00 a 23:59.');
       if (!uniqueTimes.length) {
         showToast('Informe pelo menos um horário válido.');
         return;
       }
 
+      const next={id:id||crypto.randomUUID(),name,mg,unit,stock,dose,alertDays,times:uniqueTimes,notes,checkedByOwner:true,
+        phase:el('phase').value,prescriber:el('prescriber').value.trim(),replaces:el('phase').value==='waiting'?el('replaces').value:''};
+      if(!prepareChange(next,byId(id)))return;
       if (id) {
         const idx = state.meds.findIndex(m => m.id === id);
         if (idx !== -1) {
           const old=state.meds[idx];
           if(demo(old)&&!confirm('Este item veio da lista de exemplos. Confirma que o nome, concentração, quantidade e horários são seus e estão atuais?'))return;
-          state.meds[idx] = { id, name, mg, unit, stock, dose, alertDays, times: uniqueTimes, notes, checkedByOwner:true };
+          if(!active(old)&&active(next)&&!demo(old))archiveToday(id);
+          logChange(old,next,'Alteração');
+          state.meds[idx]=next;
           if(demo(old)){
             for(const day of Object.values(state.taken))for(const k of Object.keys(day)){
               if(k.startsWith(id+'@')){state.unverifiedTaken??=[];state.unverifiedTaken.push({id:k,record:day[k],date:Object.keys(state.taken).find(d=>state.taken[d]===day)});delete day[k]}
@@ -1504,10 +1603,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         }
         showToast('Remédio atualizado!');
       } else {
-        state.meds.push({
-          id: 'm_' + Date.now(),
-          name, mg, unit, stock, dose, alertDays, times: uniqueTimes, notes
-        });
+        state.meds.push(next);logChange(null,next,'Cadastro');
         showToast('Remédio adicionado!');
       }
       saveState();
@@ -1852,7 +1948,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     };
     function emergency(){
       const p=state.profile,phone=(p.contactPhone||'').replace(/[^0-9+]/g,'');
-      const meds=state.meds.filter(m=>!demo(m)), today=getTodayKey();
+      const meds=current(), today=getTodayKey();
       const field=v=>esc(v||'Não informado');
       const surgeries=[...state.surgeries].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
       el('rescue').innerHTML=`
@@ -1864,7 +1960,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       <article class="critical"><b>Alergias</b><br>${p.allergies?esc(p.allergies):'Não informadas'}</article>
       <p>Contato: ${field(p.contactName)} · ${field(p.contactPhone)}</p>
       <nav class="bar" style="margin-top:12px"><button onclick="document.getElementById('ops').scrollIntoView({block:'center'})">Cirurgias</button><button onclick="document.getElementById('sosFiles').scrollIntoView({block:'center'})">Receitas e exames</button></nav>
-      <h3>Medicamentos cadastrados</h3>
+      <h3>Medicamentos em uso</h3>
       <small>Horários previstos. As marcações de hoje (${fmt(today)}) são relatos de uso.</small>
       ${state.meds.some(demo)?'<p class="warn">Itens originados em exemplos foram omitidos. Lista incompleta.</p>':''}
       ${meds.map(m=>{
