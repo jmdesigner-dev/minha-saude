@@ -1,195 +1,49 @@
-/**
- * Minha Saúde — Sincronização com Google Planilhas
- *
- * Como instalar:
- * 1. Abra a planilha "Minha Saúde — Banco de Dados"
- * 2. Vá em Extensões → Apps Script
- * 3. Apague o código existente, cole todo este arquivo e salve
- * 4. Clique em Implantar → Nova implantação → Tipo: App da Web
- *    - Executar como: Eu
- *    - Quem pode acessar: Qualquer pessoa
- * 5. Copie a URL gerada e cole no botão "Planilha" dentro do app Minha Saúde
- */
-
+// Na planilha privada, execute configurar uma vez antes da implantação.
+function configurar() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ui = SpreadsheetApp.getUi();
+  const p = PropertiesService.getScriptProperties();
+  if (p.getProperty('token')) return ui.alert('Já configurado.');
+  const r = ui.prompt('Cole o código de ativação exibido no app (não a chave).');
+  const token = r.getResponseText().trim();
+  if (!/^ms1-[a-f0-9]{64}$/.test(token)) return ui.alert('Código inválido.');
+  if (ss.getSheetByName('Backups_v1')) throw Error('Aba já existente');
+  const sheet = ss.insertSheet('Backups_v1');
+  sheet.appendRow(['Versão', 'Data UTC', 'Conteúdo criptografado']);
+  p.setProperties({token, book:ss.getId(), tab:String(sheet.getSheetId())});
+  ui.alert('Configurado. Guarde a chave do app em local seguro.');
+}
+function reply_(data) {
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
+}
+function doGet() { return reply_({service:'minha-saude-v1'}); }
 function doPost(e) {
+  const lock = LockService.getScriptLock();
   try {
-    var payload = JSON.parse(e.postData.contents || '{}');
-    var state = payload.state || payload;
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-
-    // 1. Remédios
-    var sMeds = ss.getSheetByName('Remédios') || ss.insertSheet('Remédios');
-    sMeds.clearContents();
-    var medRows = [['ID', 'Nome', 'Miligramagem', 'Unidade', 'Estoque', 'Dose por vez', 'Horários', 'Dias p/ alerta', 'Observações']];
-    (state.meds || []).forEach(function (m) {
-      medRows.push([
-        m.id || '',
-        m.name || '',
-        m.mg || '',
-        m.unit || '',
-        m.stock != null ? m.stock : 0,
-        m.dose != null ? m.dose : 1,
-        Array.isArray(m.times) ? m.times.join(', ') : '',
-        m.alertDays != null ? m.alertDays : 7,
-        m.notes || ''
-      ]);
-    });
-    sMeds.getRange(1, 1, medRows.length, medRows[0].length).setValues(medRows);
-
-    // 2. Reposições
-    var sRef = ss.getSheetByName('Reposições') || ss.insertSheet('Reposições');
-    sRef.clearContents();
-    var refRows = [['Data', 'Remédio', 'Miligramagem', 'Quantidade', 'Unidade', 'Observação']];
-    (state.refills || []).forEach(function (r) {
-      refRows.push([
-        r.date || '',
-        r.medName || '',
-        r.mg || '',
-        r.qty != null ? r.qty : 0,
-        r.unit || '',
-        r.note || ''
-      ]);
-    });
-    sRef.getRange(1, 1, refRows.length, refRows[0].length).setValues(refRows);
-
-    // 3. Receitas (metadados — imagens/PDFs ficam no Drive/Backup local)
-    var sRx = ss.getSheetByName('Receitas') || ss.insertSheet('Receitas');
-    sRx.clearContents();
-    var rxRows = [['ID', 'Título / Médico', 'Data', 'Validade', 'Remédios vinculados', 'Link no Drive', 'Observações']];
-    (state.prescriptions || []).forEach(function (rx) {
-      rxRows.push([
-        rx.id || '',
-        rx.title || '',
-        rx.date || '',
-        rx.expires || '',
-        Array.isArray(rx.medIds) ? rx.medIds.join(', ') : '',
-        rx.driveUrl || '',
-        rx.notes || ''
-      ]);
-    });
-    sRx.getRange(1, 1, rxRows.length, rxRows[0].length).setValues(rxRows);
-
-    // 4. Cirurgias
-    var sSurg = ss.getSheetByName('Cirurgias') || ss.insertSheet('Cirurgias');
-    sSurg.clearContents();
-    var surgRows = [['ID', 'Cirurgia / Procedimento', 'Data', 'Hospital / Clínica', 'Cirurgião / Médico', 'Observações']];
-    (state.surgeries || []).forEach(function (s) {
-      surgRows.push([
-        s.id || '',
-        s.name || '',
-        s.date || '',
-        s.hospital || '',
-        s.doctor || '',
-        s.notes || ''
-      ]);
-    });
-    sSurg.getRange(1, 1, surgRows.length, surgRows[0].length).setValues(surgRows);
-
-    // 5. Ficha de Emergência
-    var sProf = ss.getSheetByName('Ficha de Emergência') || ss.insertSheet('Ficha de Emergência');
-    sProf.clearContents();
-    var p = state.profile || {};
-    var profRows = [
-      ['Campo', 'Valor'],
-      ['Tipo sanguíneo', p.blood || ''],
-      ['Alergias', p.allergies || ''],
-      ['Condições / Diagnósticos', p.conditions || ''],
-      ['Plano de saúde / Carteirinha', p.plan || ''],
-      ['Contato de emergência (nome)', p.contactName || ''],
-      ['Telefone de emergência', p.contactPhone || '']
-    ];
-    sProf.getRange(1, 1, profRows.length, 2).setValues(profRows);
-
-    return jsonResponse({ ok: true, updatedAt: new Date().toISOString() });
-  } catch (err) {
-    return jsonResponse({ ok: false, error: String(err) });
-  }
-}
-
-function doGet() {
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-
-    // Remédios
-    var meds = [];
-    var sMeds = ss.getSheetByName('Remédios');
-    if (sMeds && sMeds.getLastRow() > 1) {
-      sMeds.getRange(2, 1, sMeds.getLastRow() - 1, 9).getValues().forEach(function (r) {
-        if (!r[1]) return;
-        meds.push({
-          id: String(r[0] || ('m_' + Math.random().toString(36).slice(2, 8))),
-          name: String(r[1]),
-          mg: String(r[2] || ''),
-          unit: String(r[3] || 'comp.'),
-          stock: Number(r[4]) || 0,
-          dose: Number(r[5]) || 1,
-          times: String(r[6] || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean),
-          alertDays: Number(r[7]) || 7,
-          notes: String(r[8] || '')
-        });
-      });
+    const p = PropertiesService.getScriptProperties();
+    const req = JSON.parse(e.postData.contents);
+    if (!req.token || req.token !== p.getProperty('token')) return reply_({error:'Acesso negado'});
+    lock.waitLock(10000);
+    const sheet = SpreadsheetApp.openById(p.getProperty('book')).getSheetByName('Backups_v1');
+    if (!sheet || String(sheet.getSheetId()) !== p.getProperty('tab')) throw Error();
+    const last = sheet.getLastRow();
+    if (req.action === 'list') {
+      return reply_({versions:last > 1 ? sheet.getRange(Math.max(2,last-49),1,Math.min(50,last-1),2).getValues().reverse() : []});
     }
-
-    // Reposições
-    var refills = [];
-    var sRef = ss.getSheetByName('Reposições');
-    if (sRef && sRef.getLastRow() > 1) {
-      sRef.getRange(2, 1, sRef.getLastRow() - 1, 6).getValues().forEach(function (r, idx) {
-        if (!r[1]) return;
-        refills.push({
-          id: 'r_' + idx,
-          date: r[0] instanceof Date ? r[0].toISOString() : String(r[0] || ''),
-          medName: String(r[1]),
-          mg: String(r[2] || ''),
-          qty: Number(r[3]) || 0,
-          unit: String(r[4] || 'comp.'),
-          note: String(r[5] || '')
-        });
-      });
+    if (req.action === 'read' && Number.isInteger(req.id) && req.id >= 2 && req.id <= last) {
+      const row = sheet.getRange(req.id,1,1,sheet.getLastColumn()).getValues()[0];
+      if (row[0] !== req.id) throw Error();
+      return reply_({data:row.slice(2).map(x=>String(x).slice(1)).join('')});
     }
-
-    // Cirurgias
-    var surgeries = [];
-    var sSurg = ss.getSheetByName('Cirurgias');
-    if (sSurg && sSurg.getLastRow() > 1) {
-      sSurg.getRange(2, 1, sSurg.getLastRow() - 1, 6).getValues().forEach(function (r) {
-        if (!r[1]) return;
-        var dt = r[2] instanceof Date ? Utilities.formatDate(r[2], ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd') : String(r[2] || '');
-        surgeries.push({
-          id: String(r[0] || ('sg_' + Math.random().toString(36).slice(2, 8))),
-          name: String(r[1]),
-          date: dt,
-          hospital: String(r[3] || ''),
-          doctor: String(r[4] || ''),
-          notes: String(r[5] || '')
-        });
-      });
+    if (req.action === 'write' && typeof req.data === 'string' && req.data.length <= 4000000 &&
+        /^[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]+=*$/.test(req.data)) {
+      const chunks = req.data.match(/.{1,40000}/g).map(x=>'#'+x);
+      if (sheet.getMaxColumns() < chunks.length+2) sheet.insertColumnsAfter(sheet.getMaxColumns(),chunks.length+2-sheet.getMaxColumns());
+      sheet.appendRow([last+1,new Date().toISOString(),...chunks]);
+      SpreadsheetApp.flush();
+      return reply_({id:last+1});
     }
-
-    // Ficha de Emergência
-    var profile = { blood: '', allergies: '', conditions: '', plan: '', contactName: '', contactPhone: '' };
-    var sProf = ss.getSheetByName('Ficha de Emergência');
-    if (sProf && sProf.getLastRow() > 1) {
-      var map = {};
-      sProf.getRange(2, 1, sProf.getLastRow() - 1, 2).getValues().forEach(function (r) {
-        map[String(r[0]).trim()] = String(r[1] || '');
-      });
-      profile.blood = map['Tipo sanguíneo'] || '';
-      profile.allergies = map['Alergias'] || '';
-      profile.conditions = map['Condições / Diagnósticos'] || '';
-      profile.plan = map['Plano de saúde / Carteirinha'] || '';
-      profile.contactName = map['Contato de emergência (nome)'] || map['Contato de emergência (nome e telefone)'] || '';
-      profile.contactPhone = map['Telefone de emergência'] || '';
-    }
-
-    return jsonResponse({ ok: true, meds: meds, refills: refills, surgeries: surgeries, profile: profile });
-  } catch (err) {
-    return jsonResponse({ ok: false, error: String(err) });
-  }
-}
-
-function jsonResponse(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
+    throw Error();
+  } catch (_) { return reply_({error:'Falha no armazenamento'}); }
+  finally { if (lock.hasLock()) lock.releaseLock(); }
 }
