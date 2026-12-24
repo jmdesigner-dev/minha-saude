@@ -70,7 +70,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
  <div class="bar"><button id="emergency" class="panic">✚ &nbsp; Emergência</button><a class="panic" href="tel:192">SAMU 192</a></div>
  <div class="bar" style="margin-top:8px"><button id="editInfo">Minha ficha</button><button id="docs">Documentos</button></div>
  <small id="healthStatus" role="status">Lendo a ficha deste aparelho…</small>
- <small id="offline"></small><small id="cloudState" role="status">Google desconectado · dados locais</small>
+ <small id="offline"></small><div class="bar" style="margin-top:8px"><button class="ok" id="connectNow">Conectar Google</button><button hidden id="stopNow">Desconectar</button></div><small id="cloudState" role="status">Somente neste aparelho · conecte para conferir a nuvem</small>
 </div>
 <dialog class="sheet" id="sos" aria-label="Ficha de emergência">
  <header><h2>Ficha de emergência</h2><button onclick="this.closest('dialog').close()">Ir ao app</button></header>
@@ -88,6 +88,10 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
  <small>Os anexos ficam disponíveis para quem abrir o aplicativo neste aparelho desbloqueado.</small></section>
 </dialog>
 <dialog class="sheet" id="preview" aria-label="Visualização"><header><h2 id="fileTitle"></h2><button onclick="this.closest('dialog').close()">Voltar</button></header><section id="displayFile"></section></dialog>
+<style>
+#drive.fast section > :is(article,button,div,small,#recover,label:has(#repeat)),#drive.fast #apiPanel > :is(summary,b,div,#oauth),#drive.fast #cloudResult{display:none}
+#drive.fast #apiPanel article{margin-top:12px}
+</style>
 <dialog class="sheet" id="drive" aria-label="Google Drive">
 <header><h2>Backup seguro</h2><button onclick="this.closest('dialog').close()">Voltar</button></header>
 <section><p id="syncInfo" role="status"></p>
@@ -105,7 +109,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
 <details id="apiPanel"><summary>Google Planilhas e Drive</summary>
 <article>
 <b>Sincronização da sessão</b>
-<p>Use a senha acima nos dois campos. A planilha e os originais no Drive serão legíveis para quem tiver acesso a eles. O backup separado é criptografado. Não compartilhe a planilha nem os arquivos.</p>
+<p>Use a senha do backup já existente. A planilha e os originais no Drive serão legíveis para quem tiver acesso a eles. O backup separado é criptografado. Não compartilhe a planilha nem os arquivos.</p>
 <small>Edite pelo app em um aparelho por vez. Enquanto conectado e com o app aberto, alterações são enviadas após 5 segundos. Ao reabrir, reconecte. Se outro aparelho salvou, revise a cópia antes de restaurar.</small>
 <p id="cloudResult" role="status"></p>
 <button class="ok" id="startSheets">Conectar e sincronizar</button>
@@ -116,7 +120,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
 <div id="versions"></div>
 <details id="oauth"><summary>Configurar conexão</summary>
 <label>ID de cliente Google para Web<input id="client" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
-<label>Chave do Google Picker (primeira conexão)<input id="pickerKey" type="password" autocomplete="off"></label>
+<label>Chave do Google Picker (seleção manual)<input id="pickerKey" type="password" autocomplete="off"></label>
 <small id="origin"></small><button id="changeSheet">Escolher outra planilha na próxima conexão</button></details></details>
 <small>Backup manual. Se os dados mudarem, envie outra versão. O botão JSON do app também exporta um JSON sem criptografia.</small>
 <button id="undo" hidden>Recuperar cópia local anterior à restauração</button>
@@ -2005,8 +2009,8 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     const scope='https://www.googleapis.com/auth/drive.file', api='https://www.googleapis.com/drive/v3/files';
     const sync=text=>el('syncInfo').textContent=text;
     el('btn-cloud').onclick=async()=>{
-      el('client').value=localStorage.getItem('msDriveClient')||'';
-      el('oauth').open=!el('client').value;
+      el('client').value=localStorage.getItem('msDriveClient')||'720063294577-n96l3ue5hdmepa7bnd73ffes5hcil5ic.apps.googleusercontent.com';
+      el('oauth').open=!localStorage.getItem('msSheetId');
       el('origin').textContent='Origem autorizada: '+location.origin+'. Use apenas o ID público do seu próprio projeto.';
       el('undo').hidden=!(await read('previous'));
       sync(localStorage.getItem('msVerified')||'Nenhum envio confirmado neste aparelho.');
@@ -2085,7 +2089,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       }catch(e){el('checked').textContent=e.message}
     };
     el('applyCopy').onclick=async()=>{try{await restore(checkedCopy)}catch(e){el('checked').textContent=e.message}};
-    el('drive').onclose=()=>{el('pickerKey').value='';clearProtected();el('apiPanel').open=false;el('pass').value=el('repeat').value='';el('versions').replaceChildren()};
+    el('drive').onclose=()=>{el('drive').classList.remove('fast');el('drive').querySelector('h2').textContent='Backup seguro';el('pickerKey').value='';clearProtected();el('apiPanel').open=false;el('pass').value=el('repeat').value='';el('versions').replaceChildren()};
     el('undo').onclick=async()=>{try{await restore(await read('previous'))}catch(e){sync(e.message)}};
     const bytes=new TextEncoder();
     async function derive(password,salt){
@@ -2108,7 +2112,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     const cloudInfo=message=>{if(el('drive').open)sync(message);el('cloudState').textContent=message;el('cloudResult').textContent=message};
     let session=null,autoTimer,busyCloud=false,seq=0;
     function disconnect(message='Conexão encerrada. Os dados continuam neste aparelho.'){
-      seq++;session=null;clearTimeout(autoTimer);el('disconnect').hidden=true;cloudInfo(message);
+      seq++;session=null;el('connectNow').textContent='Conectar Google';el('stopNow').hidden=true;clearTimeout(autoTimer);el('disconnect').hidden=true;cloudInfo(message);
     }
     function queueCloud(){
       if(!session?.ready)return;
@@ -2116,7 +2120,57 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       cloudInfo('Alterações locais pendentes de envio.');
       autoTimer=setTimeout(()=>pushCloud(session),5000);
     }
-    window.addEventListener('online',queueCloud);
+    function checkNow(){
+      if(session?.ready&&!busyCloud&&!document.hidden&&navigator.onLine&&!document.querySelector('dialog[open],div.fixed[id^=modal-]:not(.hidden)'))pushCloud(session);
+    }
+    window.addEventListener('online',checkNow);
+    window.addEventListener('offline',()=>cloudInfo('Sem internet · dados locais podem estar desatualizados.'));
+    document.addEventListener('visibilitychange',checkNow);
+    setInterval(checkNow,30000);
+    el('stopNow').onclick=()=>disconnect();
+    el('connectNow').onclick=async()=>{
+      if(session?.ready)return pushCloud(session);
+      await el('btn-cloud').onclick();
+      el('drive').classList.add('fast');el('repeat').value='';
+      el('drive').querySelector('h2').textContent='Conectar Google';
+      el('apiPanel').open=true;
+      sync('Entre com a mesma conta Google usada no celular.');
+      el('pass').focus();
+    };
+    function remember(s){
+      localStorage.setItem(stamp(s.id)+':local',JSON.stringify([s.head,s.saved||'']));
+      localStorage.setItem(stamp(s.id),s.head);
+    }
+    function equivalent(x){
+      const {revision,reviewed,...rest}=x;
+      return JSON.stringify(rest,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+    }
+    async function reconcile(s,last,initial){
+      const key=stamp(s.id),head=last[0],prior=localStorage.getItem(key);
+      const [known,base]=JSON.parse(localStorage.getItem(key+':local')||'[]');
+      await privateFile(s,last[3]);
+      const remote=validate(JSON.parse(await decryptBackup(s.password,await (await callGoogle(s,api+'/'+last[3]+'?alt=media')).arrayBuffer())));
+      await pending;
+      if(session!==s)throw Error('Sessão encerrada.');
+      if(remote.meds.some(demo))throw Error('Cópia de demonstração. Confira o backup.');
+      const same=equivalent(state)===equivalent(remote);
+      if(!same&&initial&&head===prior&&known===prior&&base&&revision!==base){
+        s.head=head;s.saved=base;return;
+      }
+      if(!same){
+        const clean=initial?!!prior&&known===prior&&base===revision:!!s.saved&&revision===s.saved;
+        if(!clean&&(revision||legacy))throw Error('Há dados diferentes nos dois aparelhos. Envio bloqueado. Guarde um backup local e compare as versões em Backup seguro.');
+        if(document.querySelector('dialog[open]:not(#drive),div.fixed[id^=modal-]:not(.hidden)')||document.activeElement?.matches('input:not(#pass):not(#repeat),textarea,select')){
+          if(!initial){cloudInfo('Nova versão disponível · feche a edição para atualizar.');return false}
+          throw Error('Feche a edição e reconecte para receber as alterações.');
+        }
+        if(initial&&!confirm('Carregar a versão de '+new Date(last[1]).toLocaleString('pt-BR')+'? '+summary(remote)+'. A cópia local anterior ficará guardada.'))throw Error('Importação cancelada.');
+        remote.reviewed=null;
+        document.body.inert=true;
+        try{await commit(remote,true);state=remote;status();render()}finally{document.body.inert=false}
+      }
+      s.head=head;s.saved=revision;remember(s);
+    }
     function stamp(id){return 'minhaSaudeSheets:'+id}
     function fingerprint(data){
       return crypto.subtle.digest('SHA-256',data).then(b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join(''));
@@ -2209,8 +2263,12 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         if(x.meds.some(demo)||!revision&&!legacy)throw Error('Confira os dados locais antes de enviar.');
         cloudInfo('Conferindo versões e arquivos…');
         const b=await inspectBook(s);
-        if((b.last?.[0]||'')!==s.head)throw Error('Outra versão foi salva. Confira a nuvem antes de continuar.');
-        if(x.revision&&x.revision===s.saved){cloudInfo('Última versão conferida.');return}
+        if((b.last?.[0]||'')!==s.head){
+          if(!b.last||!b.history.some(row=>row[0]===s.head))throw Error('Histórico divergente.');
+          if(await reconcile(s,b.last,false)===false)return;
+          cloudInfo('Atualizado pela nuvem às '+new Date().toLocaleTimeString('pt-BR'));return;
+        }
+        if(x.revision===s.saved&&s.head){cloudInfo('Google conectado · conferido às '+new Date().toLocaleTimeString('pt-BR'));return}
         const links=await originals(s,x),rows=tables(x,links);
         const now=new Date().toISOString(),v=crypto.randomUUID(),hash=await tableHash(rows);
         const snapshot=await encryptBackup(s.password,JSON.stringify(x));
@@ -2231,7 +2289,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         const check=await inspectBook(s);
         if(check.last?.[0]!==v||check.last[4]!==hash)throw Error('Não foi possível confirmar a gravação.');
         s.head=v;s.saved=x.revision;
-        localStorage.setItem(stamp(s.id),v);
+        remember(s);
         cloudInfo('Planilha e Drive conferidos em '+new Date().toLocaleString('pt-BR')+'.');
         if(x.revision!==state.revision)queueCloud();
       }catch(e){if(session===s)disconnect(e.message+' Envio pausado. Reconecte.')}
@@ -2240,10 +2298,10 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     async function connectSheets(){
       if(busyCloud)return cloudInfo('Aguarde o término do envio.');
       const client_id=el('client').value.trim(),password=el('pass').value;
-      if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(client_id)||password.length<12||password!==el('repeat').value)return cloudInfo('Confira o ID de cliente e digite a senha duas vezes.');
+      if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(client_id)||password.length<12)return cloudInfo('Confira o ID e a senha de pelo menos 12 caracteres.');
       if(!window.google?.accounts?.oauth2)return cloudInfo('Aguarde o carregamento do Google.');
       const id=localStorage.getItem('msSheetId')||'', pickerKey=el('pickerKey').value.trim();
-      if(!id&&!pickerKey)return cloudInfo('Informe a chave restrita do Google Picker na primeira conexão.');
+      const repeated=password===el('repeat').value;
       disconnect('Aguardando autorização…');
       const attempt=seq;
       try{
@@ -2255,7 +2313,14 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         const s=session={id,token:r.access_token,password,expires:Date.now()+(Number(r.expires_in||3600)-45)*1000};
         el('disconnect').hidden=false;
         setTimeout(()=>{if(session===s)disconnect('Sessão encerrada. Reconecte para enviar novas alterações.')},Math.max(1,s.expires-Date.now()));
-        if(!id){
+        if(!id&&!pickerKey){
+          const params=new URLSearchParams({q:"trashed=false and mimeType='application/vnd.google-apps.spreadsheet' and 'me' in owners",fields:'nextPageToken,files(id,name,shared)',pageSize:'100'});
+          const list=await jsonGoogle(s,api+'?'+params);
+          const matches=(list.files||[]).filter(f=>f.shared===false&&/minha sa[uú]de/i.test(f.name));
+          if(matches.length!==1||list.nextPageToken)throw Error('Não encontrei uma única planilha privada Minha Saúde. Confira a conta ou use Backup seguro → Google Planilhas e Drive → Configurar conexão para selecionar manualmente.');
+          s.id=matches[0].id;
+        }
+        if(!s.id){
           if(!window.gapi)await new Promise((ok,fail)=>{
             const js=document.createElement('script');js.src='https://apis.google.com/js/api.js';js.onload=ok;js.onerror=()=>fail(Error('Google Picker indisponível.'));document.head.append(js);
           });
@@ -2274,23 +2339,23 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         el('apiPanel').open=true;
         const book=await inspectBook(s);
         if(session!==s)return;
-        localStorage.setItem('msSheetId',s.id);localStorage.setItem('msDriveClient',client_id);
+
         s.head=book.last?.[0]||'';
         if(book.last){
-          const file=book.last[3];
-          await privateFile(s,file);
-          const remote=validate(JSON.parse(await decryptBackup(password,await (await callGoogle(s,api+'/'+file+'?alt=media')).arrayBuffer())));
-          if(session!==s)return;
-          if(localStorage.getItem(stamp(s.id))!==s.head){
-            if(!confirm('Existe uma versão na nuvem de '+book.last[1]+' com '+summary(remote)+'. Conferir a restauração neste aparelho? Cancelar preserva as duas versões sem enviar dados.'))return disconnect();
-            await restore(remote,{id:s.id,head:s.head});disconnect();return;
-          }
-          s.saved=book.last[2];
+          await reconcile(s,book.last,true);
+        }else{
+          if(!pickerKey||!repeated||localStorage.getItem(stamp(s.id)))throw Error('Planilha vazia. Para iniciar uma nova, use Backup seguro, repita a senha e selecione a planilha manualmente.');
+          if(!confirm('Iniciar esta planilha com os dados locais? '+summary(state)))return disconnect();
         }
-        if(!confirm('Ativar envio nesta sessão para '+book.title+'? Os registros serão legíveis na planilha e os arquivos originais ficarão privados no Drive. O backup completo será criptografado.\n\n'+summary(state)))return disconnect();
+        if(session!==s)return;
         el('pass').value=el('repeat').value='';clearProtected();
         if(!revision&&!legacy)return disconnect('Cadastre os dados locais antes de enviar.');
+        localStorage.setItem('msSheetId',s.id);localStorage.setItem('msDriveClient',client_id);
+        if(!revision){await pending;if(!revision){await commit(state);if(s.head){s.saved=revision;remember(s)}}}
+        if(session!==s)return;
         s.ready=true;
+        el('connectNow').textContent='Atualizar agora';el('stopNow').hidden=false;
+        if(el('drive').classList.contains('fast'))el('drive').close();
         await pushCloud(s);
       }catch(e){if(attempt===seq)disconnect(e.message)}
     }
