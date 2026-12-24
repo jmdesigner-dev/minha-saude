@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <title>Minha Saúde — Controle Pessoal</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <link rel="stylesheet" href="./app.css">
   <style>
     :root {
       --background: #f8fafc;
@@ -41,6 +41,67 @@
   </style>
 </head>
 <body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+<style>
+body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!important}
+#quick,.sheet{font:16px/1.45 system-ui,sans-serif;color:#163247;overflow-wrap:anywhere}
+#quick{max-width:860px;margin:auto;padding:16px 14px 0}
+.sheet{padding:0;border:0;width:min(100%,680px);max-width:100%;max-height:100dvh;background:#f1f5f8;border-radius:18px;overscroll-behavior:contain}
+.sheet::backdrop{background:#0b223bd9}
+.sheet[open]{display:block;margin:auto}
+.sheet section,.sheet form,.pad{padding:16px}
+.sheet header,.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.sheet header{position:sticky;top:0;background:#15334a;color:white;padding:12px 16px;z-index:1}
+.sheet h2,.sheet h3,.sheet p{margin:0}.sheet h2{font-size:21px;font-weight:750}.sheet h3{font-size:17px;font-weight:750;margin:16px 0 6px}
+.sheet article,.sheet form{background:white;border:1px solid #dbe4eb;border-radius:12px;margin:8px 0;padding:13px}
+.sheet button,.sheet a,#quick button,#quick a{font:600 15px/1.3 system-ui;cursor:pointer;text-align:center;color:#115e59;background:white;padding:12px 14px;border-radius:11px;min-height:46px;border:1px solid #c5d6db;text-decoration:none;display:inline-flex;justify-content:center;align-items:center}
+#quick .panic,.sheet .panic{background:#ae1939;color:white;border:0;font-size:18px}
+#quick button,.sheet .wide{flex:1;min-width:100px}
+#quick small,.sheet small{display:block;font-size:14px;color:#476073;margin-top:6px}
+.sheet .ok,#quick .ok{background:#09695e;color:white;border:0}
+.sheet .warn{background:#fff1d6;color:#743900;padding:12px;border-radius:10px;margin:10px 0}
+.sheet .critical{border-left:5px solid #b31e40;white-space:pre-line;font-size:18px}
+.sheet input,.sheet select{width:100%;box-sizing:border-box;background:white;border:1px solid #9cb4be;border-radius:8px;padding:10px;margin:5px 0 12px;font-size:16px}
+.sheet img{max-width:100%;max-height:70vh;margin:auto}.sheet iframe{width:100%;height:65vh}
+.sheet details{margin:14px 0}.sheet summary{cursor:pointer;font-weight:bold}
+@media(max-width:680px){.sheet{height:100dvh;border-radius:0}#quick .panic{flex:2}}
+@media print{body>*:not(#sos){display:none!important}#sos[open]{position:static;display:block;overflow:visible;height:auto;max-height:none}#sos button,#sos header{display:none}}
+</style>
+<div id="quick">
+ <div class="bar"><button id="emergency" class="panic">✚ &nbsp; Emergência</button><a class="panic" href="tel:192">SAMU 192</a></div>
+ <div class="bar" style="margin-top:8px"><button id="editInfo">Minha ficha</button><button id="docs">Documentos</button></div>
+ <small id="healthStatus" role="status">Lendo a ficha deste aparelho…</small>
+ <small id="offline"></small>
+</div>
+<dialog class="sheet" id="sos" aria-label="Ficha de emergência">
+ <header><h2>Ficha de emergência</h2><button onclick="this.closest('dialog').close()">Ir ao app</button></header>
+ <section id="rescue"></section>
+</dialog>
+<dialog class="sheet" id="library" aria-label="Documentos">
+ <header><h2>Documentos</h2><button onclick="this.closest('dialog').close()">Voltar</button></header>
+ <section><div id="files"></div>
+ <form id="attach">
+ <label>Categoria<select id="category"><option>Exame</option><option>Cartão SUS</option><option>Receita</option><option>Cirurgia</option><option>Outro</option></select></label>
+ <label>Título<input id="docTitle" required maxlength="100"></label>
+ <label>Data do documento<input id="docDate" type="date"></label>
+ <label>Foto ou PDF · até 12 MB<input type="file" id="attachment" required accept="image/jpeg,image/png,image/webp,application/pdf"></label>
+ <button class="ok">Salvar neste aparelho</button></form>
+ <small>Os anexos ficam disponíveis para quem abrir o aplicativo neste aparelho desbloqueado.</small></section>
+</dialog>
+<dialog class="sheet" id="preview" aria-label="Visualização"><header><h2 id="fileTitle"></h2><button onclick="this.closest('dialog').close()">Voltar</button></header><section id="displayFile"></section></dialog>
+<dialog class="sheet" id="drive" aria-label="Google Drive">
+<header><h2>Backup no Drive</h2><button onclick="this.closest('dialog').close()">Voltar</button></header>
+<section><p id="syncInfo" role="status"></p>
+<article>Uma cópia inclui a ficha, os registros e os anexos. Cada envio cria uma versão. Guarde a senha fora do celular. Sem ela, não há recuperação da cópia criptografada.</article>
+<label>Senha do backup (mínimo de 12 caracteres)<input type="password" autocomplete="off" id="pass"></label>
+<label>Repita a senha para enviar<input type="password" autocomplete="off" id="repeat"></label>
+<div class="bar"><button id="send" class="ok">Salvar no Drive</button><button id="list">Ver versões</button></div>
+<div id="versions"></div>
+<details id="oauth"><summary>Configurar conexão</summary>
+<label>ID de cliente Google para Web<input id="client" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
+<small id="origin"></small></details>
+<small>Backup manual. Se os dados mudarem, envie outra versão. O botão Backup do app também exporta um JSON sem criptografia.</small>
+<button id="undo" hidden>Recuperar cópia local anterior à restauração</button>
+</section></dialog>
   <div class="max-w-4xl mx-auto px-4 py-5 sm:px-6 sm:py-6 space-y-5">
 
     <!-- Header -->
@@ -50,9 +111,9 @@
         <p id="today-label" class="text-xs text-[var(--muted-foreground)] mt-0.5"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button id="btn-cloud" type="button" title="Sincronizar com Google Planilhas"
+        <button id="btn-cloud" type="button" title="Backup no Google Drive"
           class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
-          Planilha
+          Drive
         </button>
         <button id="btn-export" type="button" title="Exportar backup JSON"
           class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
@@ -111,9 +172,7 @@
           Restaurar backup
           <input id="input-import" type="file" accept="application/json" class="hidden" />
         </label>
-        <button id="btn-reset-demo" type="button" class="hover:text-[var(--foreground)] transition cursor-pointer">
-          Restaurar exemplos
-        </button>
+
       </div>
     </footer>
   </div>
@@ -394,6 +453,8 @@
       </div>
 
       <form id="form-profile" class="space-y-3.5">
+        <label style="display:block">Nome completo<input id="prof-name" class="w-full border rounded-lg p-2" autocomplete="name"></label>
+        <label style="display:block">Nascimento<input type="date" id="prof-birth" class="w-full border rounded-lg p-2"></label>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label for="prof-blood" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Tipo sanguíneo</label>
@@ -424,9 +485,9 @@
         </div>
 
         <div>
-          <label for="prof-conditions" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Condições / Diagnósticos importantes</label>
-          <input id="prof-conditions" type="text" placeholder="Ex: Hipertensão, Diabetes tipo 2, Asma"
-            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+          <label for="prof-conditions" class="block text-xs font-medium text-[var(--muted-foreground)] mb-1">Condições, diagnósticos e implantes</label>
+          <textarea rows="4" id="prof-conditions" placeholder="Ex: Hipertensão, Diabetes tipo 2, Asma"
+            class="w-full px-3 py-2 rounded-lg text-sm border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"></textarea>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -457,55 +518,12 @@
   </div>
 
   <!-- Modal: Google Sheets Sync -->
-  <div id="modal-cloud" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
-    <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
-      <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
-        <h2 class="text-base font-semibold text-[var(--foreground)]">Sincronizar com Google Planilhas</h2>
-        <button type="button" id="btn-close-cloud" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
-      </div>
-
-      <div class="space-y-3 text-xs text-[var(--muted-foreground)]">
-        <p>Envie ou restaure seus remédios, estoque, reposições, cirurgias e ficha de emergência direto na sua planilha:</p>
-        <div class="flex flex-wrap gap-2">
-          <a href="https://docs.google.com/spreadsheets/d/1bGslyHu_WMkvbfUUaUQAoHAukoIeTqIxGFvXsz_bCJc/edit" target="_blank" rel="noopener"
-            class="px-3 py-1.5 rounded-lg font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--link)] hover:opacity-85">
-            Abrir Google Planilha ↗
-          </a>
-          <a href="https://drive.google.com/drive/folders/1b0KePDVPJSHU0083-Une4a6Arf_RORgt" target="_blank" rel="noopener"
-            class="px-3 py-1.5 rounded-lg font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--link)] hover:opacity-85">
-            Abrir Pasta no Drive ↗
-          </a>
-        </div>
-      </div>
-
-      <div class="space-y-2">
-        <label for="cloud-url" class="block text-xs font-medium text-[var(--muted-foreground)]">URL do Web App (Google Apps Script)</label>
-        <input id="cloud-url" type="url" placeholder="https://script.google.com/macros/s/.../exec"
-          class="w-full px-3 py-2 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
-        <p class="text-xs text-[var(--muted-foreground)]">
-          Na planilha, vá em <strong>Extensões → Apps Script</strong>, cole o código de <code>google-apps-script.gs</code>, implante como <strong>App da Web</strong> (acesso: Qualquer pessoa) e cole a URL aqui.
-        </p>
-      </div>
-
-      <div id="cloud-status" class="hidden text-xs px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"></div>
-
-      <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
-        <button type="button" id="btn-cloud-pull"
-          class="px-3.5 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-85 cursor-pointer">
-          Carregar da Planilha
-        </button>
-        <button type="button" id="btn-cloud-push"
-          class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
-          Enviar para Planilha
-        </button>
-      </div>
-    </div>
-  </div>
 
   <!-- Toast -->
   <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] text-xs font-medium shadow-lg"></div>
 
   <script>
+  (async()=>{
     const STORAGE_KEY = 'meus_remedios_v1';
 
     function getTodayKey() {
@@ -516,116 +534,82 @@
       return `${y}-${m}-${day}`;
     }
 
-    function createSampleState() {
-      const today = getTodayKey();
-      return {
-        meds: [
-          {
-            id: 'm1',
-            name: 'Losartana Potássica',
-            mg: '50 mg',
-            unit: 'comp.',
-            stock: 6,
-            dose: 1,
-            alertDays: 7,
-            times: ['08:00', '20:00'],
-            notes: 'Pressão arterial — com ou sem alimentos'
-          },
-          {
-            id: 'm2',
-            name: 'Metformina',
-            mg: '850 mg',
-            unit: 'comp.',
-            stock: 14,
-            dose: 1,
-            alertDays: 7,
-            times: ['12:30', '20:00'],
-            notes: 'Tomar após as refeições'
-          },
-          {
-            id: 'm3',
-            name: 'Levotiroxina Sódica',
-            mg: '50 mcg',
-            unit: 'comp.',
-            stock: 28,
-            dose: 1,
-            alertDays: 7,
-            times: ['07:00'],
-            notes: 'Em jejum, 30 min antes do café'
-          },
-          {
-            id: 'm4',
-            name: 'Rosuvastatina Cálcica',
-            mg: '10 mg',
-            unit: 'comp.',
-            stock: 5,
-            dose: 1,
-            alertDays: 7,
-            times: ['21:30'],
-            notes: 'Preferencialmente à noite'
-          },
-          {
-            id: 'm5',
-            name: 'Vitamina D3',
-            mg: '2.000 UI',
-            unit: 'cáps.',
-            stock: 42,
-            dose: 1,
-            alertDays: 7,
-            times: ['12:30'],
-            notes: 'Junto com o almoço'
-          }
-        ],
-        taken: {
-          [today]: {
-            'm3@07:00': true
-          }
-        },
-        refills: [
-          {
-            id: 'r1',
-            medId: 'm3',
-            medName: 'Levotiroxina Sódica',
-            mg: '50 mcg',
-            qty: 30,
-            unit: 'comp.',
-            date: new Date(Date.now() - 2 * 86400000).toISOString(),
-            note: '1 caixa (exemplo)'
-          }
-        ]
-      };
-    }
-
-    let state = loadState();
-    let activeTab = 'dashboard';
-    let stockFilter = 'todos';
-    let searchQuery = '';
-
-    function defaultProfile() {
-      return { blood: '', plan: '', allergies: '', conditions: '', contactName: '', contactPhone: '' };
-    }
-
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return { ...createSampleState(), prescriptions: [], surgeries: [], profile: defaultProfile() };
-        const parsed = JSON.parse(raw);
-        if (!parsed || !Array.isArray(parsed.meds)) return { ...createSampleState(), prescriptions: [], surgeries: [], profile: defaultProfile() };
-        return {
-          meds: parsed.meds,
-          taken: parsed.taken || {},
-          refills: Array.isArray(parsed.refills) ? parsed.refills : [],
-          prescriptions: Array.isArray(parsed.prescriptions) ? parsed.prescriptions : [],
-          surgeries: Array.isArray(parsed.surgeries) ? parsed.surgeries : [],
-          profile: parsed.profile ? { ...defaultProfile(), ...parsed.profile } : defaultProfile()
-        };
-      } catch {
-        return { ...createSampleState(), prescriptions: [], surgeries: [], profile: defaultProfile() };
+    const el=id=>document.getElementById(id);
+    const fmt=d=>d?d.split('-').reverse().join('/'):'Data não informada';
+    const demo=m=>/^m[1-5]$/.test(m.id)&&m.checkedByOwner!==true;
+    function validate(x){
+      if(!x || !Array.isArray(x.meds)) throw Error('Arquivo sem lista de medicamentos.');
+      for(const k of ['refills','surgeries','prescriptions','documents']) {
+        x[k]??=[];
+        if(!Array.isArray(x[k])) throw Error('Lista inválida: '+k);
       }
+      x.profile??={}; x.taken??={};
+      const fail=()=>{throw Error('Registro incompatível. O original foi preservado.')};
+      for(const obj of [x.profile,x.taken]) if(typeof obj!=='object'||Array.isArray(obj)) fail();
+      for(const value of Object.values(x.profile)) if(typeof value!=='string') fail();
+      for(const item of [...x.meds,...x.surgeries,...x.prescriptions,...x.documents]){
+        if(!/^[a-zA-Z0-9_-]+$/.test(item.id||'')) fail();
+        for(const k of ['date','expires'])if(item[k]&&!/^\d{4}-\d\d-\d\d$/.test(item[k]))fail();
+      }
+      for(const m of x.meds) if(typeof m.name!=='string'||!Array.isArray(m.times)||m.times.some(t=>!/^\d\d:\d\d$/.test(t)))fail();
+      for(const f of [...x.prescriptions,...x.documents]) if(f.dataUrl&&!/^data:(image\/(png|jpeg|webp|gif)|application\/pdf);base64,[A-Za-z0-9+/=]+$/.test(f.dataUrl)) fail();
+      return x;
     }
-
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const db=await new Promise((resolve,reject)=>{
+      const r=indexedDB.open('minha-saude-registros',1);
+      r.onupgradeneeded=()=>r.result.createObjectStore('snapshots');
+      r.onsuccess=()=>resolve(r.result); r.onerror=()=>reject(r.error);
+    });
+    function read(key){
+      return new Promise((resolve,reject)=>{
+        const r=db.transaction('snapshots').objectStore('snapshots').get(key);
+        r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);
+      });
+    }
+    const legacy=localStorage.getItem(STORAGE_KEY);
+    const stored=await read('current');
+    let state=validate(stored || (legacy?JSON.parse(legacy):{meds:[]}));
+    let revision=stored?.revision;
+    if(!stored&&legacy)state.reviewed=null;
+    let activeTab='dashboard',stockFilter='todos',searchQuery='';
+    function defaultProfile(){return {}}
+    function summary(x){
+      return x.meds.length+' remédios, '+x.surgeries.length+' cirurgias, '+x.prescriptions.length+' receitas, '+x.documents.length+' anexos';
+    }
+    function status(){
+      el('healthStatus').textContent=summary(state)+' • '+(state.reviewed?'Ficha conferida em '+new Date(state.reviewed).toLocaleDateString('pt-BR'):'Ficha pendente de conferência')+(state.meds.some(demo)?' • Revise os itens de demonstração em Estoque.':'');
+    }
+    function commit(next,restore=false){
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('snapshots','readwrite'), box=tx.objectStore('snapshots'), r=box.get('current');
+        const updated={...next,revision:crypto.randomUUID()};
+        r.onsuccess=()=>{
+          if(r.result?.revision!==revision){tx.abort();return}
+          if(restore)box.put(r.result||state,'previous');
+          box.put(updated,'current');
+        };
+        tx.onabort=()=>reject(Error('Gravação interrompida. Confira o espaço livre e feche outras abas do app.'));
+        tx.oncomplete=()=>{revision=updated.revision;next.revision=revision;resolve()};
+      });
+    }
+    let pending=Promise.resolve(),blocked=false;
+    function saveState(review=false){
+      if(!review) state.reviewed=null;
+      el('offline').textContent='Salvando neste aparelho…';
+      status();
+      const copy=structuredClone(state);
+      pending=pending.then(()=>commit(copy)).then(()=>{state.revision=revision;el("offline").textContent="Salvo neste aparelho. Backup no Drive é manual."});
+      pending.catch(err=>{
+        if(!blocked){blocked=true;alert(err.message+' Alterações não salvas. Exporte um JSON e reabra o app.')}
+      });
+      return pending;
+    }
+    async function restore(x){
+      validate(x);
+      if(x.meds.length && x.meds.every(demo) && !x.surgeries.length && !x.documents.length && !x.prescriptions.length && !Object.values(x.profile).some(Boolean)) throw Error('Arquivo apenas com itens de demonstração. Restauração bloqueada.');
+      if(!confirm('Neste aparelho: '+summary(state)+'\nCópia escolhida: '+summary(x)+'\nSubstituir os dados locais? A versão anterior ficará guardada neste aparelho.'))return;
+      x.reviewed=null;
+      await pending;await commit(x,true);location.reload();
     }
 
     function showToast(msg) {
@@ -752,7 +736,7 @@
         alertBanner.classList.remove('hidden');
         const listHtml = urgentMeds.map(({ med, status }) => `
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs">
-            <strong class="font-medium text-[var(--foreground)]">${escapeHtml(med.name)}</strong>
+            <strong class="font-medium text-[var(--foreground)]">${demo(med)?"[EXEMPLO] ":""}${escapeHtml(med.name)}</strong>
             <span class="text-[var(--muted-foreground)]">${escapeHtml(med.mg)}</span>
             <span class="tabular-nums font-medium ${status.key === 'critico' ? 'text-[var(--error)]' : 'text-[var(--warning)]'}">
               ${med.stock <= 0 ? 'zerado' : `${status.days}d`}
@@ -842,7 +826,7 @@
                       class="w-4 h-4 rounded accent-[var(--primary)] cursor-pointer shrink-0" />
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span class="text-sm font-medium ${item.taken ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'}">${escapeHtml(item.med.name)}</span>
+                        <span class="text-sm font-medium ${item.taken ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'}">${demo(item.med)?"[EXEMPLO] ":""}${escapeHtml(item.med.name)}</span>
                         <span class="text-xs text-[var(--muted-foreground)]">${escapeHtml(item.med.mg)}</span>
                       </div>
                       <div class="text-xs text-[var(--muted-foreground)] mt-0.5">
@@ -920,7 +904,7 @@
             <div class="space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <h3 class="text-sm font-semibold text-[var(--foreground)] truncate">${escapeHtml(med.name)}</h3>
+                  <h3 class="text-sm font-semibold text-[var(--foreground)] truncate">${demo(med)?"[EXEMPLO] ":""}${escapeHtml(med.name)}</h3>
                   <p class="text-xs text-[var(--muted-foreground)] mt-0.5">${escapeHtml(med.mg)} · ${formatNum(med.dose)} ${escapeHtml(med.unit)} por dose</p>
                 </div>
                 ${getStatusBadgeHtml(status)}
@@ -998,7 +982,7 @@
             <div class="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm font-medium text-[var(--foreground)]">${escapeHtml(med.name)}</span>
+                  <span class="text-sm font-medium text-[var(--foreground)]">${demo(med)?"[EXEMPLO] ":""}${escapeHtml(med.name)}</span>
                   <span class="text-xs text-[var(--muted-foreground)]">${escapeHtml(med.mg)}</span>
                   ${getStatusBadgeHtml(status)}
                 </div>
@@ -1249,7 +1233,7 @@
             </div>
             <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
               <span class="block text-[var(--muted-foreground)] mb-0.5">Alergias</span>
-              <span class="text-sm font-medium ${p.allergies ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${p.allergies ? escapeHtml(p.allergies) : 'Nenhuma informada'}</span>
+              <span class="text-sm font-medium ${p.allergies ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'}">${p.allergies ? escapeHtml(p.allergies) : 'Não informadas'}</span>
             </div>
             <div class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)]">
               <span class="block text-[var(--muted-foreground)] mb-0.5">Contato de emergência</span>
@@ -1393,6 +1377,7 @@
       const med = state.meds.find(m => m.id === medId);
       if (!med) return;
 
+      if(demo(med)){alert("Item de exemplo. Confira primeiro em Estoque → Editar.");render();return}
       const wasTaken = Boolean(state.taken[todayKey][slotId]);
       const dose = Number(med.dose) || 1;
       if (wasTaken) {
@@ -1404,7 +1389,7 @@
         med.stock = Math.max(0, Number(med.stock) - dose);
         showToast(`${med.name} (${time}) marcado como tomado!`);
       }
-      saveState();
+      saveState(true);
       render();
     };
 
@@ -1483,7 +1468,14 @@
       if (id) {
         const idx = state.meds.findIndex(m => m.id === id);
         if (idx !== -1) {
-          state.meds[idx] = { id, name, mg, unit, stock, dose, alertDays, times: uniqueTimes, notes };
+          const old=state.meds[idx];
+          if(demo(old)&&!confirm('Este item veio da lista de exemplos. Confirma que o nome, concentração, quantidade e horários são seus e estão atuais?'))return;
+          state.meds[idx] = { id, name, mg, unit, stock, dose, alertDays, times: uniqueTimes, notes, checkedByOwner:true };
+          if(demo(old)){
+            for(const day of Object.values(state.taken))for(const k of Object.keys(day)){
+              if(k.startsWith(id+'@')){state.unverifiedTaken??=[];state.unverifiedTaken.push({id:k,record:day[k],date:Object.keys(state.taken).find(d=>state.taken[d]===day)});delete day[k]}
+            }
+          }
         }
         showToast('Remédio atualizado!');
       } else {
@@ -1542,7 +1534,7 @@
         date: new Date().toISOString(),
         note
       });
-      saveState();
+      saveState(true);
       closeRefillModal();
       render();
       showToast(`+${formatNum(qty)} ${med.unit} adicionado ao estoque de ${med.name}!`);
@@ -1564,46 +1556,13 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `minha-saude-${getTodayKey()}.json`;
+      a.download = `minha-saude-${getTodayKey()}-${Date.now()}.json`;
+      if(!confirm(summary(state)+"\nJSON sem criptografia. Guarde em local privado. Baixar?")){URL.revokeObjectURL(url);return}
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Backup baixado!');
+      showToast('Confira o arquivo em Downloads.');
     });
 
-    document.getElementById('input-import').addEventListener('change', e => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const parsed = JSON.parse(String(reader.result));
-          if (!Array.isArray(parsed.meds)) throw new Error('inválido');
-          state = {
-            meds: parsed.meds,
-            taken: parsed.taken || {},
-            refills: parsed.refills || [],
-            prescriptions: Array.isArray(parsed.prescriptions) ? parsed.prescriptions : [],
-            surgeries: Array.isArray(parsed.surgeries) ? parsed.surgeries : [],
-            profile: parsed.profile ? { ...defaultProfile(), ...parsed.profile } : defaultProfile()
-          };
-          saveState();
-          render();
-          showToast('Backup restaurado com sucesso!');
-        } catch {
-          showToast('Arquivo de backup inválido.');
-        }
-      };
-      reader.readAsText(file);
-      e.target.value = '';
-    });
-
-    document.getElementById('btn-reset-demo').addEventListener('click', () => {
-      if (!confirm('Restaurar os remédios de exemplo? Isso substituirá a lista atual.')) return;
-      state = createSampleState();
-      saveState();
-      render();
-      showToast('Exemplos restaurados.');
-    });
 
     // Prescription Modal & Viewer
     const modalRx = document.getElementById('modal-rx');
@@ -1677,18 +1636,18 @@
       const expires = document.getElementById('rx-expires').value;
       const notes = document.getElementById('rx-notes').value.trim();
       const file = document.getElementById('rx-file').files?.[0];
-      if (!file) {
+      if (!file || ![ "image/jpeg","image/png","image/webp","application/pdf" ].includes(file.type)) {
         showToast('Selecione uma foto ou PDF da receita.');
         return;
       }
-      if (file.size > 3.5 * 1024 * 1024) {
-        showToast('Arquivo muito grande. Use uma imagem/PDF de até 3,5 MB.');
+      if (file.size > 12 * 1024 * 1024) {
+        showToast('Arquivo muito grande. Use uma imagem/PDF de até 12 MB.');
         return;
       }
       const medIds = [...document.querySelectorAll('input[name="rx-med-link"]:checked')].map(el => el.value);
 
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         if (!Array.isArray(state.prescriptions)) state.prescriptions = [];
         state.prescriptions.push({
           id: 'rx_' + Date.now(),
@@ -1702,7 +1661,7 @@
           dataUrl: String(reader.result)
         });
         try {
-          saveState();
+          await saveState(true);
           closeRxModal();
           render();
           showToast('Receita salva com sucesso!');
@@ -1790,6 +1749,7 @@
 
     window.openProfileModal = function() {
       const p = state.profile || defaultProfile();
+      el('prof-name').value=p.fullName||'';el('prof-birth').value=p.birth||'';
       document.getElementById('prof-blood').value = p.blood || '';
       document.getElementById('prof-plan').value = p.plan || '';
       document.getElementById('prof-allergies').value = p.allergies || '';
@@ -1808,6 +1768,7 @@
     document.getElementById('form-profile').addEventListener('submit', e => {
       e.preventDefault();
       state.profile = {
+        ...state.profile, fullName:el('prof-name').value.trim(), birth:el('prof-birth').value,
         blood: document.getElementById('prof-blood').value,
         plan: document.getElementById('prof-plan').value.trim(),
         allergies: document.getElementById('prof-allergies').value.trim(),
@@ -1824,89 +1785,178 @@
     document.getElementById('btn-close-profile').addEventListener('click', closeProfileModal);
     document.getElementById('btn-cancel-profile').addEventListener('click', closeProfileModal);
 
-    // Google Sheets Sync Modal
-    const SHEETS_URL_KEY = 'minha_saude_sheets_url';
-    const modalCloud = document.getElementById('modal-cloud');
-    const cloudUrlInput = document.getElementById('cloud-url');
-    const cloudStatus = document.getElementById('cloud-status');
-
-    function setCloudStatus(msg, isError) {
-      cloudStatus.textContent = msg;
-      cloudStatus.classList.remove('hidden', 'text-[var(--error)]', 'text-[var(--success)]');
-      cloudStatus.classList.add(isError ? 'text-[var(--error)]' : 'text-[var(--success)]');
+    const esc=escapeHtml;
+    function allFiles(){return [...state.documents,...state.prescriptions.map(r=>({...r,category:'Receita'}))].sort((a,b)=>(b.date||'').localeCompare(a.date||''))}
+    function viewFile(f){
+      if(!f.dataUrl)return alert('Original ausente nesta cópia.');
+      const url=URL.createObjectURL(new Blob([Uint8Array.from(atob(f.dataUrl.split(',')[1]),c=>c.charCodeAt(0))],{type:f.dataUrl.slice(5,f.dataUrl.indexOf(';'))}));
+      el('fileTitle').textContent=f.title;
+      const pdf=f.dataUrl.startsWith('data:application/pdf');
+      const viewer=document.createElement(pdf?'iframe':'img');viewer.src=url;viewer.title=f.title;
+      const link=document.createElement('a');link.href=url;link.download=f.fileName||f.title;link.textContent='Baixar original';
+      el('displayFile').replaceChildren(link,viewer);
+      el('preview').onclose=()=>{el('displayFile').replaceChildren();URL.revokeObjectURL(url)};
+      el('preview').showModal();
     }
-
-    document.getElementById('btn-cloud').addEventListener('click', () => {
-      cloudUrlInput.value = localStorage.getItem(SHEETS_URL_KEY) || '';
-      cloudStatus.classList.add('hidden');
-      modalCloud.classList.remove('hidden');
-      modalCloud.classList.add('flex');
-    });
-
-    function closeCloudModal() {
-      modalCloud.classList.add('hidden');
-      modalCloud.classList.remove('flex');
+    function files(target,manage){
+      const area=el(target);area.replaceChildren();
+      if(!allFiles().length)area.textContent='Nenhum documento cadastrado.';
+      for(const f of allFiles()){
+        const row=document.createElement('article'), open=document.createElement('button');
+        open.textContent=f.category+' · '+f.title+' · '+fmt(f.date)+(f.dataUrl?'':' · Original ausente');
+        open.onclick=()=>viewFile(f);row.append(open);
+        if(manage&&state.documents.includes(f)){
+          const remove=document.createElement('button');remove.textContent='Excluir';
+          remove.onclick=async()=>{if(confirm('Excluir este anexo do aparelho?')){state.documents=state.documents.filter(d=>d.id!==f.id);await saveState(true);files(target,true)}};
+          row.append(remove);
+        }
+        area.append(row);
+      }
     }
-    document.getElementById('btn-close-cloud').addEventListener('click', closeCloudModal);
-
-    document.getElementById('btn-cloud-push').addEventListener('click', async () => {
-      const url = cloudUrlInput.value.trim();
-      if (!url) { setCloudStatus('Cole a URL do Web App do Google Apps Script primeiro.', true); return; }
-      localStorage.setItem(SHEETS_URL_KEY, url);
-      setCloudStatus('Enviando dados para a planilha...', false);
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            meds: state.meds,
-            refills: state.refills,
-            surgeries: state.surgeries,
-            profile: state.profile,
-            prescriptions: (state.prescriptions || []).map(rx => ({
-              id: rx.id, title: rx.title, date: rx.date, expires: rx.expires, medIds: rx.medIds, notes: rx.notes
-            }))
-          })
+    el('docs').onclick=()=>{files('files',true);el('library').showModal()};
+    el('attach').onsubmit=async e=>{
+      e.preventDefault();
+      const f=el('attachment').files[0];
+      if(!f.size||f.size>12*1024**2||!['application/pdf','image/jpeg','image/png','image/webp'].includes(f.type))return alert('Use PDF, JPG, PNG ou WebP de até 12 MB.');
+      const reader=new FileReader();
+      reader.onerror=()=>alert('Falha ao ler o arquivo.');
+      reader.onload=async()=>{
+        state.documents.push({id:crypto.randomUUID(),category:el('category').value,title:el('docTitle').value.trim(),date:el('docDate').value,fileName:f.name,dataUrl:reader.result});
+        await saveState(true);el('attach').reset();files('files',true);el('library').scrollTop=0;
+      };reader.readAsDataURL(f);
+    };
+    function emergency(){
+      const p=state.profile,phone=(p.contactPhone||'').replace(/[^0-9+]/g,'');
+      const meds=state.meds.filter(m=>!demo(m)), today=getTodayKey();
+      const field=v=>esc(v||'Não informado');
+      const surgeries=[...state.surgeries].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+      el('rescue').innerHTML=`
+      <div class="bar"><a class="panic wide" href="tel:192">Ligar SAMU · 192</a>${phone?'<a class="wide" href="tel:'+phone+'">Ligar para '+field(p.contactName||phone)+'</a>':''}</div>
+      <h3>${field(p.fullName)}${p.birth?' · '+esc(fmt(p.birth)):''}</h3>
+      <small>Informações pessoais · ${state.reviewed?'Conferidas em '+new Date(state.reviewed).toLocaleString('pt-BR'):'Conferência pendente'}</small>
+      ${!state.reviewed?'<p class="warn">Dados não conferidos. Podem estar incompletos ou desatualizados.</p>':''}
+      <article class="critical"><b>Condições e implantes</b><br>${field(p.conditions)}</article>
+      <article class="critical"><b>Alergias</b><br>${p.allergies?esc(p.allergies):'Não informadas'}</article>
+      <p>Contato: ${field(p.contactName)} · ${field(p.contactPhone)}</p>
+      <h3>Medicamentos cadastrados</h3>
+      <small>Horários previstos. As marcações de hoje (${fmt(today)}) são relatos de uso.</small>
+      ${state.meds.some(demo)?'<p class="warn">Itens originados em exemplos foram omitidos. Lista incompleta.</p>':''}
+      ${meds.map(m=>{
+        const checked=m.times.filter(t=>state.taken[today]?.[m.id+'@'+t]);
+        return '<article><b>'+field(m.name)+' · '+field(m.mg)+'</b><br>Por tomada: '+field(m.dose)+' '+esc(m.unit)+'<br>Horários: '+field(m.times.join(' · '))+'<small>Marcados hoje: '+(checked.length?esc(checked.join(', ')):'sem marcações')+'</small>'+esc(m.notes)+'</article>';
+      }).join('')||'Sem registros disponíveis.'}
+      <h3>Cirurgias</h3>${surgeries.map(s=>'<article><b>'+field(s.name)+'</b> · '+esc(fmt(s.date))+'<br>'+[s.hospital,s.doctor,s.notes].filter(Boolean).map(esc).join(' · ')+'</article>').join('')||'Sem registros disponíveis.'}
+      <h3>Receitas, exames e documentos</h3><div id="sosFiles"></div>
+      <h3>Outros dados</h3>Tipo sanguíneo informado: ${field(p.blood)}<br>Convênio: ${field(p.plan)}
+      <details><summary>Revisar minha ficha</summary><button id="review">Confirmar revisão</button> <button onclick="window.print()">Imprimir ficha</button></details>`;
+      files('sosFiles',false);
+      el('review').onclick=async()=>{
+        if(!p.fullName||!p.conditions||state.meds.some(demo))return alert('Preencha nome e condições. Confira os exemplos em Estoque e edite e confirme os que forem seus.');
+        if(confirm('Conferiu medicamentos, doses, horários, condições, alergias e cirurgias? A ficha será exibida ao abrir o app neste aparelho.')){state.reviewed=new Date().toISOString();await saveState(true);emergency()}
+      };
+      if(!el('sos').open)el('sos').showModal();
+      el('sos').scrollTop=0;
+    }
+    el('editInfo').onclick=()=>window.openProfileModal();
+    el('emergency').onclick=emergency;
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&el('sos').open)emergency()});
+    el('input-import').onchange=async e=>{
+      const f=e.target.files[0];e.target.value='';
+      if(f)try{await restore(JSON.parse(await f.text()))}catch(err){alert(err.message)}
+    };
+    status();
+    const scope='https://www.googleapis.com/auth/drive.file', api='https://www.googleapis.com/drive/v3/files';
+    const sync=text=>el('syncInfo').textContent=text;
+    el('btn-cloud').onclick=async()=>{
+      el('client').value=localStorage.getItem('msDriveClient')||'';
+      el('oauth').open=!el('client').value;
+      el('origin').textContent='Origem autorizada: '+location.origin+'. Use apenas o ID público do seu próprio projeto.';
+      el('undo').hidden=!(await read('previous'));
+      sync(localStorage.getItem('msVerified')||'Nenhum envio confirmado neste aparelho.');
+      el('drive').showModal();
+      if(!window.google?.accounts&&!el('gis')){
+        const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.id='gis';
+        script.onerror=()=>{script.remove();sync('Sem conexão com o Google. Feche e tente novamente.')};
+        document.head.append(script);
+      }
+    };
+    el('drive').onclose=()=>{el('pass').value=el('repeat').value='';el('versions').replaceChildren()};
+    el('undo').onclick=async()=>{try{await restore(await read('previous'))}catch(e){sync(e.message)}};
+    const bytes=new TextEncoder();
+    async function derive(password,salt){
+      const raw=await crypto.subtle.importKey('raw',bytes.encode(password),'PBKDF2',false,['deriveKey']);
+      return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    }
+    async function encryptBackup(password,json){
+      const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+      return new Blob(['MS01',salt,iv,await crypto.subtle.encrypt({name:'AES-GCM',iv},await derive(password,salt),bytes.encode(json))]);
+    }
+    async function decryptBackup(password,buffer){
+      const data=new Uint8Array(buffer);
+      if(new TextDecoder().decode(data.slice(0,4))!=='MS01')throw Error('Formato desconhecido.');
+      try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(20,32)},await derive(password,data.slice(4,20)),data.slice(32)))}
+      catch{throw Error('Senha incorreta ou cópia danificada.')}
+    }
+    async function driveAction(mode,id){
+      const client_id=el('client').value.trim(), password=el('pass').value;
+      if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(client_id))return sync('Configure o ID de cliente Google.');
+      if(mode!=='list'&&password.length<12)return sync('Digite a senha com pelo menos 12 caracteres.');
+      if(mode==='send'&&(el('repeat').value!==password||!revision&&!legacy||state.meds.some(demo)))return sync('Confira a senha, salve a ficha e resolva os exemplos em Estoque antes de enviar.');
+      if(!window.google?.accounts?.oauth2)return sync('Aguarde o Google carregar e tente novamente.');
+      const original=JSON.stringify(state);
+      const controls=el('drive').querySelectorAll('button');
+      controls.forEach(c=>c.disabled=true);
+      try{
+        localStorage.setItem('msDriveClient',client_id);
+        sync('Autorize o acesso aos arquivos do app na sua conta Google.');
+        const token=await new Promise((resolve,reject)=>{
+          const fail=()=>reject(Error('Autorização não concluída.'));
+          google.accounts.oauth2.initTokenClient({client_id,scope,include_granted_scopes:false,callback:r=>r.access_token?resolve(r.access_token):fail(),error_callback:fail}).requestAccessToken();
         });
-        const data = await res.json();
-        if (data && data.ok) {
-          setCloudStatus('Dados enviados com sucesso para o Google Planilhas!', false);
-          showToast('Planilha atualizada!');
-        } else {
-          setCloudStatus('Erro ao enviar: ' + (data?.error || 'resposta inesperada'), true);
+        async function request(url,options={}){
+          const r=await fetch(url,{...options,headers:{Authorization:'Bearer '+token},cache:'no-store'});
+          if(!r.ok)throw Error('Drive: operação não confirmada ('+r.status+').');
+          return r;
         }
-      } catch (err) {
-        setCloudStatus('Não foi possível conectar. Verifique a URL e se o acesso está como "Qualquer pessoa".', true);
-      }
-    });
-
-    document.getElementById('btn-cloud-pull').addEventListener('click', async () => {
-      const url = cloudUrlInput.value.trim();
-      if (!url) { setCloudStatus('Cole a URL do Web App do Google Apps Script primeiro.', true); return; }
-      localStorage.setItem(SHEETS_URL_KEY, url);
-      setCloudStatus('Carregando dados da planilha...', false);
-      try {
-        const res = await fetch(url);
-        const data = await res.json();
-        if (!data || !data.ok) {
-          setCloudStatus('Erro ao carregar: ' + (data?.error || 'resposta inesperada'), true);
-          return;
+        async function download(fileId){
+          const res=await request(api+'/'+encodeURIComponent(fileId)+'?alt=media');
+          return decryptBackup(password,await res.arrayBuffer());
         }
-        if (Array.isArray(data.meds) && data.meds.length > 0) state.meds = data.meds;
-        if (Array.isArray(data.refills)) state.refills = data.refills;
-        if (Array.isArray(data.surgeries)) state.surgeries = data.surgeries;
-        if (data.profile) state.profile = { ...defaultProfile(), ...data.profile };
-        saveState();
-        render();
-        setCloudStatus('Dados carregados da planilha com sucesso!', false);
-        showToast('Dados restaurados da planilha!');
-      } catch (err) {
-        setCloudStatus('Não foi possível carregar. Verifique a URL e tente novamente.', true);
-      }
-    });
+        if(mode==='list'){
+          const q="trashed=false and appProperties has { key='msBackup' and value='v1' }";
+          const {files}=await (await request(api+'?'+new URLSearchParams({q,orderBy:'createdTime desc',pageSize:'50',fields:'files(id,createdTime,size)'}))).json();
+          sync(files.length?'Para restaurar, digite a senha e escolha uma versão.':'Nenhuma versão encontrada nesta conta.');
+          el('versions').replaceChildren();
+          for(const file of files){
+            const btn=document.createElement('button');
+            btn.textContent=new Date(file.createdTime).toLocaleString('pt-BR')+' · '+Math.ceil(file.size/1024)+' KB';
+            btn.onclick=()=>driveAction('read',file.id);el('versions').append(btn);
+          }
+        }else if(mode==='read'){
+          sync('Conferindo arquivo…');
+          const x=JSON.parse(await download(id));
+          if(JSON.stringify(state)!==original)throw Error('Dados locais mudaram. Tente novamente.');
+          sync('Arquivo conferido.');await restore(x);
+        }else{
+          sync('Criptografando a cópia…');
+          await pending;
+          const body=await encryptBackup(password,original);
+          const boundary='ms'+crypto.randomUUID();
+          const metadata={name:'Minha Saude '+new Date().toISOString()+'.msbackup',appProperties:{msBackup:'v1'}};
+          const part=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(metadata),'\r\n--'+boundary+'\r\nContent-Type: application/octet-stream\r\n\r\n',body,'\r\n--'+boundary+'--\r\n'],{type:'multipart/related; boundary='+boundary});
+          const created=await (await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',body:part})).json();
+          sync('Lendo a cópia para conferir…');
+          if(!created.id||await download(created.id)!==original)throw Error('Cópia não confirmada.');
+          const result='Último envio verificado: '+new Date().toLocaleString('pt-BR');
+          localStorage.setItem('msVerified',result);sync(result);
+        }
+      }catch(err){sync(err.message)}finally{controls.forEach(c=>c.disabled=false)}
+    }
+    el('send').onclick=()=>driveAction('send');
+    el('list').onclick=()=>driveAction('list');
 
     // Close modals on backdrop click
-    [modalMed, modalRefill, modalRx, modalRxView, modalSurgery, modalProfile, modalCloud].forEach(m => {
+    [modalMed, modalRefill, modalRx, modalRxView, modalSurgery, modalProfile].forEach(m => {
       m.addEventListener('click', e => {
         if (e.target === m) {
           m.classList.add('hidden');
@@ -1918,10 +1968,14 @@
     render();
 
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      });
+        navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>el('offline').textContent='App armazenado neste dispositivo. Teste em modo avião.').catch(()=>el('offline').textContent='Abertura offline não confirmada.');
     }
+    if(state.reviewed || state.profile.conditions || state.profile.fullName || state.meds.some(m=>!demo(m)) || state.surgeries.length)emergency();
+    })().catch(err=>{
+      document.getElementById('healthStatus').textContent='Não foi possível abrir os registros. Não limpe os dados. '+err.message;
+      document.querySelector('body > .max-w-4xl').hidden=true;
+    });
   </script>
 </body>
 </html>
+
