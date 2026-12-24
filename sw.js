@@ -1,33 +1,15 @@
-const CACHE_NAME = 'minha-saude-v4';
-const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
-  );
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
-});
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        }
-        return res;
-      }).catch(() => cached);
-    })
-  );
+const version='minha-saude-v7';
+const assets=['./','./index.html','./manifest.json','./icon.svg','./app.css'];
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  const cache=await caches.open(version);
+  await cache.addAll(assets.map(x=>new Request(x,{cache:'reload'})));
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const k of await caches.keys())if(/^minha-saude-v\d+$/.test(k)&&k!==version)await caches.delete(k);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',e=>{
+  const r=e.request;
+  if(r.method!=='GET'||!(assets.some(a=>new URL(a,self.registration.scope).href===r.url)))return;
+  e.respondWith(caches.open(version).then(async c=>(await c.match(r))||fetch(r)));
 });
