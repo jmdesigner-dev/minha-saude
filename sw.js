@@ -1,4 +1,4 @@
-const version='minha-saude-v11';
+const version='minha-saude-v12';
 const assets=['./','./index.html','./manifest.json','./icon.svg','./app.css'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(version);
@@ -10,6 +10,10 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 })()));
 self.addEventListener('fetch',e=>{
   const r=e.request;
+  const url=new URL(r.url);
+  if(r.mode==="navigate"&&url.search&&assets.slice(0,2).some(a=>new URL(a,self.registration.scope).href===url.origin+url.pathname)){
+    e.respondWith(fetch(r).catch(()=>caches.open(version).then(c=>c.match("./index.html"))));return;
+  }
   if(r.method!=='GET'||!(assets.some(a=>new URL(a,self.registration.scope).href===r.url)))return;
   e.respondWith(caches.open(version).then(async c=>(await c.match(r))||fetch(r)));
 });
