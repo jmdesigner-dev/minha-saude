@@ -89,17 +89,26 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
 </dialog>
 <dialog class="sheet" id="preview" aria-label="Visualização"><header><h2 id="fileTitle"></h2><button onclick="this.closest('dialog').close()">Voltar</button></header><section id="displayFile"></section></dialog>
 <dialog class="sheet" id="drive" aria-label="Google Drive">
-<header><h2>Backup no Drive</h2><button onclick="this.closest('dialog').close()">Voltar</button></header>
+<header><h2>Backup seguro</h2><button onclick="this.closest('dialog').close()">Voltar</button></header>
 <section><p id="syncInfo" role="status"></p>
-<article>Uma cópia inclui a ficha, os registros e os anexos. Cada envio cria uma versão. Guarde a senha fora do celular. Sem ela, não há recuperação da cópia criptografada.</article>
+<article>Uma cópia inclui a ficha, os registros e os anexos. Cada cópia inclui todos os documentos originais disponíveis. Guarde a senha fora do celular. Sem ela, não há recuperação da cópia criptografada.</article>
 <label>Senha do backup (mínimo de 12 caracteres)<input type="password" autocomplete="off" id="pass"></label>
-<label>Repita a senha para enviar<input type="password" autocomplete="off" id="repeat"></label>
+<label>Repita a senha para criar uma cópia<input type="password" autocomplete="off" id="repeat"></label>
+<button id="prepare" class="ok">Criar cópia protegida</button>
+<div id="ready" hidden><article>
+<p id="readyText"></p><div class="bar"><button class="ok" id="share">Compartilhar</button><a id="downloadCopy">Baixar arquivo</a></div>
+<small>Escolha Drive no menu Compartilhar ou envie o arquivo baixado ao seu Drive. Confira se o arquivo aparece lá.</small></article></div>
+<details id="recover"><summary>Conferir ou restaurar arquivo protegido</summary>
+<small>Digite a senha acima e selecione o arquivo baixado do Drive. Você poderá conferir a cópia antes de decidir se quer restaurar.</small>
+<input type="file" id="protectedFile"><p id="checked" role="status"></p>
+<button id="applyCopy" hidden>Restaurar esta versão</button></details>
+<details id="apiPanel"><summary>Conexão direta com Drive · opcional</summary>
 <div class="bar"><button id="send" class="ok">Salvar no Drive</button><button id="list">Ver versões</button></div>
 <div id="versions"></div>
 <details id="oauth"><summary>Configurar conexão</summary>
 <label>ID de cliente Google para Web<input id="client" autocomplete="off" placeholder="…apps.googleusercontent.com"></label>
-<small id="origin"></small></details>
-<small>Backup manual. Se os dados mudarem, envie outra versão. O botão Backup do app também exporta um JSON sem criptografia.</small>
+<small id="origin"></small></details></details>
+<small>Backup manual. Se os dados mudarem, envie outra versão. O botão JSON do app também exporta um JSON sem criptografia.</small>
 <button id="undo" hidden>Recuperar cópia local anterior à restauração</button>
 </section></dialog>
   <div class="max-w-4xl mx-auto px-4 py-5 sm:px-6 sm:py-6 space-y-5">
@@ -111,13 +120,13 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         <p id="today-label" class="text-xs text-[var(--muted-foreground)] mt-0.5"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button id="btn-cloud" type="button" title="Backup no Google Drive"
+        <button id="btn-cloud" type="button" title="Backup seguro"
           class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
-          Drive
+          Backup seguro
         </button>
         <button id="btn-export" type="button" title="Exportar backup JSON"
           class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
-          Backup
+          JSON
         </button>
         <button id="btn-add-med" type="button"
           class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition cursor-pointer flex items-center gap-1.5">
@@ -590,7 +599,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     let activeTab='dashboard',stockFilter='todos',searchQuery='';
     function defaultProfile(){return {}}
     function summary(x){
-      return x.meds.length+' remédios, '+x.surgeries.length+' cirurgias, '+x.prescriptions.length+' receitas, '+x.documents.length+' anexos';
+      return x.meds.length+' remédios, '+x.surgeries.length+' cirurgias, '+x.prescriptions.length+' receitas, '+x.documents.length+' outros anexos';
     }
     function status(){
       el('healthStatus').textContent=summary(state)+' • '+(state.reviewed?'Ficha conferida em '+new Date(state.reviewed).toLocaleDateString('pt-BR'):'Ficha pendente de conferência')+(state.meds.some(demo)?' • Revise os itens de demonstração em Estoque.':'')+(state.legacyExamples?' • Histórico de demonstração separado para revisão.':'');
@@ -614,7 +623,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       el('offline').textContent='Salvando neste aparelho…';
       status();
       const copy=structuredClone(state);
-      pending=pending.then(()=>commit(copy)).then(()=>{state.revision=revision;el("offline").textContent="Salvo neste aparelho. Backup no Drive é manual."});
+      pending=pending.then(()=>commit(copy)).then(()=>{state.revision=revision;el("offline").textContent="Salvo neste aparelho. Backup manual pendente."});
       pending.catch(err=>{
         if(!blocked){blocked=true;alert(err.message+' Alterações não salvas. Exporte um JSON e reabra o app.')}
       });
@@ -1848,12 +1857,13 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       const surgeries=[...state.surgeries].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
       el('rescue').innerHTML=`
       <div class="bar"><a class="panic wide" href="tel:192">Ligar SAMU · 192</a>${phone?'<a class="wide" href="tel:'+phone+'">Ligar para '+field(p.contactName||phone)+'</a>':''}</div>
-      <h3>${field(p.fullName)}${p.birth?' · '+esc(fmt(p.birth)):''}</h3>
+      <h3>${esc(p.fullName||"Nome não informado")}${p.birth?' · '+esc(fmt(p.birth)):''}</h3>
       <small>Informações pessoais · ${state.reviewed?'Conferidas em '+new Date(state.reviewed).toLocaleString('pt-BR'):'Conferência pendente'}</small>
       ${!state.reviewed?'<p class="warn">Dados não conferidos. Podem estar incompletos ou desatualizados.</p>':''}
       <article class="critical"><b>Condições e implantes</b><br>${field(p.conditions)}</article>
       <article class="critical"><b>Alergias</b><br>${p.allergies?esc(p.allergies):'Não informadas'}</article>
       <p>Contato: ${field(p.contactName)} · ${field(p.contactPhone)}</p>
+      <nav class="bar" style="margin-top:12px"><button onclick="document.getElementById('ops').scrollIntoView({block:'center'})">Cirurgias</button><button onclick="document.getElementById('sosFiles').scrollIntoView({block:'center'})">Receitas e exames</button></nav>
       <h3>Medicamentos cadastrados</h3>
       <small>Horários previstos. As marcações de hoje (${fmt(today)}) são relatos de uso.</small>
       ${state.meds.some(demo)?'<p class="warn">Itens originados em exemplos foram omitidos. Lista incompleta.</p>':''}
@@ -1861,14 +1871,14 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         const checked=m.times.filter(t=>state.taken[today]?.[m.id+'@'+t]);
         return '<article><b>'+field(m.name)+' · '+field(m.mg)+'</b><br>Por tomada: '+field(m.dose)+' '+esc(m.unit)+'<br>Horários: '+field(m.times.join(' · '))+'<small>Marcados hoje: '+(checked.length?esc(checked.join(', ')):'sem marcações')+'</small>'+esc(m.notes)+'</article>';
       }).join('')||'Sem registros disponíveis.'}
-      <h3>Cirurgias</h3>${surgeries.map(s=>'<article><b>'+field(s.name)+'</b> · '+esc(fmt(s.date))+'<br>'+[s.hospital,s.doctor,s.notes].filter(Boolean).map(esc).join(' · ')+'</article>').join('')||'Sem registros disponíveis.'}
+      <h3 id="ops">Cirurgias</h3>${surgeries.map(s=>'<article><b>'+field(s.name)+'</b> · '+esc(fmt(s.date))+'<br>'+[s.hospital,s.doctor,s.notes].filter(Boolean).map(esc).join(' · ')+'</article>').join('')||'Sem registros disponíveis.'}
       <h3>Receitas, exames e documentos</h3><div id="sosFiles"></div>
       <h3>Outros dados</h3>Tipo sanguíneo informado: ${field(p.blood)}<br>Convênio: ${field(p.plan)}
       <details><summary>Revisar minha ficha</summary><button id="review">Confirmar revisão</button> <button onclick="window.print()">Imprimir ficha</button></details>`;
       files('sosFiles',false);
       el('review').onclick=async()=>{
         if(!p.fullName||!p.conditions||state.meds.some(demo))return alert('Preencha nome e condições. Confira os exemplos em Estoque e edite e confirme os que forem seus.');
-        if(confirm('Conferiu medicamentos, doses, horários, condições, alergias e cirurgias? A ficha será exibida ao abrir o app neste aparelho.')){state.reviewed=new Date().toISOString();await saveState(true);emergency()}
+        if(confirm('Conferiu medicamentos, doses, horários, condições, alergias e cirurgias? A data da conferência ficará visível na ficha.')){state.reviewed=new Date().toISOString();await saveState(true);emergency()}
       };
       if(!el('sos').open)el('sos').showModal();
       el('sos').scrollTop=0;
@@ -1890,13 +1900,81 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       el('undo').hidden=!(await read('previous'));
       sync(localStorage.getItem('msVerified')||'Nenhum envio confirmado neste aparelho.');
       el('drive').showModal();
-      if(!window.google?.accounts&&!el('gis')){
+    };
+    el('apiPanel').ontoggle=()=>{
+      if(el('apiPanel').open&&!window.google?.accounts&&!el('gis')){
         const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.id='gis';
         script.onerror=()=>{script.remove();sync('Sem conexão com o Google. Feche e tente novamente.')};
         document.head.append(script);
       }
     };
-    el('drive').onclose=()=>{el('pass').value=el('repeat').value='';el('versions').replaceChildren()};
+    let prepared,checkedCopy;
+    function clearProtected(){
+      if(prepared)URL.revokeObjectURL(el('downloadCopy').href);
+      prepared=checkedCopy=null;
+      el('ready').hidden=el('applyCopy').hidden=true;
+      el('checked').textContent='';
+      el('protectedFile').value='';
+    }
+    el('pass').oninput=el('repeat').oninput=clearProtected;
+    el('prepare').onclick=async()=>{
+      clearProtected();
+      const password=el('pass').value;
+      if(password.length<12||password!==el('repeat').value)return sync('Digite duas vezes a mesma senha de pelo menos 12 caracteres.');
+      if(!revision&&!legacy)return sync('Salve seus dados antes de criar uma cópia.');
+      el('prepare').disabled=true;
+      try{
+        await pending;
+        sync('Preparando e conferindo a cópia…');
+        const json=JSON.stringify(state);
+        const encrypted=await encryptBackup(password,json);
+        const text=await new Promise((ok,fail)=>{
+          const reader=new FileReader();
+          reader.onerror=()=>fail(Error('Falha ao gerar arquivo.'));
+          reader.onload=()=>ok('MS01:'+reader.result.split(',')[1]);
+          reader.readAsDataURL(encrypted);
+        });
+        const file=new File([text],'Minha-Saude-'+new Date().toISOString().replace(/[:.]/g,'-')+'.txt',{type:'text/plain'});
+        if(await unpack(file,password)!==json)throw Error('Falha na verificação da cópia.');
+        if(!el('drive').open||password!==el('pass').value||password!==el('repeat').value)return;
+        prepared=file;
+        el('downloadCopy').href=URL.createObjectURL(file);
+        el('downloadCopy').download=file.name;
+        el('share').hidden=!navigator.canShare?.({files:[file]});
+        el('readyText').textContent='Arquivo .txt criptografado e conferido. '+summary(state);
+        el('ready').hidden=false;
+        el('ready').scrollIntoView({block:'nearest'});
+        sync('Cópia pronta. Ainda falta salvá-la fora do aparelho.');
+      }catch(e){sync(e.message)}finally{el('prepare').disabled=false}
+    };
+    async function unpack(file,password){
+      const header=await file.slice(0,5).text();
+      if(header!=='MS01:')return decryptBackup(password,await file.arrayBuffer());
+      const raw=atob((await file.text()).slice(5).trim());
+      const buffer=new Uint8Array(raw.length);
+      for(let i=0;i<raw.length;i++)buffer[i]=raw.charCodeAt(i);
+      return decryptBackup(password,buffer);
+    }
+    el('share').onclick=async()=>{
+      try{
+        await navigator.share({files:[prepared]});
+        el('readyText').textContent='Confira o arquivo no destino. O app não consegue verificar o envio pelo menu do celular.';
+      }catch(e){el('readyText').textContent='Compartilhamento não confirmado. Tente de novo ou use Baixar arquivo.'}
+    };
+    el('protectedFile').onchange=async e=>{
+      const file=e.target.files[0];clearProtected();
+      if(!file)return;
+      const password=el('pass').value;
+      try{
+        const parsed=validate(JSON.parse(await unpack(file,password)));
+        if(password!==el('pass').value||!el('drive').open)return;
+        checkedCopy=parsed;
+        el('checked').textContent='Cópia válida. '+summary(parsed)+'. Seus dados locais continuam iguais.';
+        el('applyCopy').hidden=false;
+      }catch(e){el('checked').textContent=e.message}
+    };
+    el('applyCopy').onclick=async()=>{try{await restore(checkedCopy)}catch(e){el('checked').textContent=e.message}};
+    el('drive').onclose=()=>{clearProtected();el('apiPanel').open=false;el('pass').value=el('repeat').value='';el('versions').replaceChildren()};
     el('undo').onclick=async()=>{try{await restore(await read('previous'))}catch(e){sync(e.message)}};
     const bytes=new TextEncoder();
     async function derive(password,salt){
