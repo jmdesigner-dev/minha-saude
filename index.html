@@ -1525,7 +1525,9 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         med.stock = Math.max(0, Number(med.stock) - dose);
         showToast(`${med.name} (${time}) marcado como tomado!`);
       }
-      saveState(true);
+      saveState(true).then(()=>{
+        if(!session?.ready)showToast('Dose salva apenas aqui. Conecte o Google para enviar.');
+      }).catch(()=>{});
       render();
     };
 
@@ -2115,7 +2117,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       seq++;session=null;el('connectNow').textContent='Conectar Google';el('stopNow').hidden=true;clearTimeout(autoTimer);el('disconnect').hidden=true;cloudInfo(message);
     }
     function queueCloud(){
-      if(!session?.ready)return;
+      if(!session?.ready){cloudInfo('Salvo apenas neste aparelho · toque em Conectar Google para enviar.');return;}
       clearTimeout(autoTimer);
       cloudInfo('Alterações locais pendentes de envio.');
       autoTimer=setTimeout(()=>pushCloud(session),5000);
@@ -2145,6 +2147,23 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       const {revision,reviewed,...rest}=x;
       return JSON.stringify(rest,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
     }
+    // Accept only additional checkmarks and their exact stock decrements.
+    function addedDoses(older,newer){
+      const x=structuredClone(older),added=[];
+      for(const [date,day] of Object.entries(newer.taken)){
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>getTodayKey())return [];
+        for(const [key,value] of Object.entries(day)){
+          if(x.taken[date]?.[key]===value)continue;
+          if(value!==true||x.taken[date]?.[key]!==undefined)return [];
+          const m=x.meds.find(m=>m.times.some(t=>key===m.id+'@'+t));
+          if(!m||demo(m)||!active(m)||!Number.isFinite(Number(m.stock))||!(Number(m.dose||1)>0))return [];
+          (x.taken[date]??={})[key]=true;
+          m.stock=Math.max(0,Number(m.stock)-(Number(m.dose)||1));
+          added.push(date.split('-').reverse().join('/')+' · '+key.slice(-5)+' · '+m.name);
+        }
+      }
+      return added.length&&equivalent(x)===equivalent(newer)?added:[];
+    }
     async function reconcile(s,last,initial){
       const key=stamp(s.id),head=last[0],prior=localStorage.getItem(key);
       const [known,base]=JSON.parse(localStorage.getItem(key+':local')||'[]');
@@ -2159,7 +2178,14 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       }
       if(!same){
         const clean=initial?!!prior&&known===prior&&base===revision:!!s.saved&&revision===s.saved;
-        if(!clean&&(revision||legacy))throw Error('Há dados diferentes nos dois aparelhos. Envio bloqueado. Guarde um backup local e compare as versões em Backup seguro.');
+        if(!clean&&initial&&revision&&!known&&(!prior||head===prior)){
+          const additions=addedDoses(remote,state);
+          if(additions.length){
+            if(!confirm('Enviar estas marcações locais para a nuvem? O estoque já foi descontado e não será reduzido novamente.\n\n'+additions.join('\n')))throw Error('Envio cancelado. Marcações apenas neste aparelho.');
+            s.head=head;s.saved=null;return;
+          }
+        }
+        if(!clean&&(revision||legacy)&&!(initial&&!known&&addedDoses(state,remote).length))throw Error('Há dados diferentes nos dois aparelhos. Envio bloqueado. Guarde um backup local e compare as versões em Backup seguro.');
         if(document.querySelector('dialog[open]:not(#drive),div.fixed[id^=modal-]:not(.hidden)')||document.activeElement?.matches('input:not(#pass):not(#repeat),textarea,select')){
           if(!initial){cloudInfo('Nova versão disponível · feche a edição para atualizar.');return false}
           throw Error('Feche a edição e reconecte para receber as alterações.');
