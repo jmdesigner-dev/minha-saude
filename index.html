@@ -50,9 +50,9 @@
         <p id="today-label" class="text-xs text-[var(--muted-foreground)] mt-0.5"></p>
       </div>
       <div class="flex items-center gap-2">
-        <button id="btn-cloud" type="button" title="Sincronizar com Google Planilhas"
+        <button id="btn-cloud" type="button" title="Backup criptografado na nuvem"
           class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
-          Planilha
+          Nuvem
         </button>
         <button id="btn-export" type="button" title="Exportar backup JSON"
           class="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:opacity-85 transition cursor-pointer">
@@ -460,22 +460,12 @@
   <div id="modal-cloud" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/50">
     <div class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl space-y-4">
       <div class="flex items-center justify-between pb-2 border-b border-[var(--border)]">
-        <h2 class="text-base font-semibold text-[var(--foreground)]">Sincronizar com Google Planilhas</h2>
+        <h2 class="text-base font-semibold text-[var(--foreground)]">Backup criptografado na nuvem</h2>
         <button type="button" id="btn-close-cloud" class="text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-1 cursor-pointer">✕</button>
       </div>
 
       <div class="space-y-3 text-xs text-[var(--muted-foreground)]">
-        <p>Envie ou restaure seus remédios, estoque, reposições, cirurgias e ficha de emergência direto na sua planilha:</p>
-        <div class="flex flex-wrap gap-2">
-          <a href="https://docs.google.com/spreadsheets/d/1bGslyHu_WMkvbfUUaUQAoHAukoIeTqIxGFvXsz_bCJc/edit" target="_blank" rel="noopener"
-            class="px-3 py-1.5 rounded-lg font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--link)] hover:opacity-85">
-            Abrir Google Planilha ↗
-          </a>
-          <a href="https://drive.google.com/drive/folders/1b0KePDVPJSHU0083-Une4a6Arf_RORgt" target="_blank" rel="noopener"
-            class="px-3 py-1.5 rounded-lg font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--link)] hover:opacity-85">
-            Abrir Pasta no Drive ↗
-          </a>
-        </div>
+        <p>Backup manual. Envie uma nova versão após alterações. Guarde a chave em um gerenciador de senhas. Sem ela, não há recuperação.</p>
       </div>
 
       <div class="space-y-2">
@@ -483,8 +473,14 @@
         <input id="cloud-url" type="url" placeholder="https://script.google.com/macros/s/.../exec"
           class="w-full px-3 py-2 rounded-lg text-xs border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
         <p class="text-xs text-[var(--muted-foreground)]">
-          Na planilha, vá em <strong>Extensões → Apps Script</strong>, cole o código de <code>google-apps-script.gs</code>, implante como <strong>App da Web</strong> (acesso: Qualquer pessoa) e cole a URL aqui.
-        </p>
+          Use somente a implantação da sua planilha privada.</p>
+        <label class="text-xs" for="backup-key">Chave de recuperação</label>
+        <input class="w-full border rounded p-2 text-xs bg-transparent" type="password" autocomplete="off" id="backup-key">
+        <details class="text-xs"><summary>Primeira configuração</summary>
+          <button type="button" class="underline py-2" id="generate-key">Gerar chave de recuperação</button>
+          <p>Salve a chave acima. Cole somente o código de ativação abaixo na função configurar do Apps Script.</p>
+          <input readonly aria-label="Código de ativação" class="w-full border rounded p-2 bg-transparent" id="activation">
+        </details>
       </div>
 
       <div id="cloud-status" class="hidden text-xs px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]"></div>
@@ -492,11 +488,11 @@
       <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-[var(--border)]">
         <button type="button" id="btn-cloud-pull"
           class="px-3.5 py-2 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-85 cursor-pointer">
-          Carregar da Planilha
+          Restaurar versão
         </button>
         <button type="button" id="btn-cloud-push"
           class="px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
-          Enviar para Planilha
+          Salvar na nuvem
         </button>
       </div>
     </div>
@@ -1844,71 +1840,99 @@
     });
 
     function closeCloudModal() {
+      secret.value = '';
+      secret.type = 'password';
+      field('activation').value = '';
       modalCloud.classList.add('hidden');
       modalCloud.classList.remove('flex');
     }
     document.getElementById('btn-close-cloud').addEventListener('click', closeCloudModal);
 
-    document.getElementById('btn-cloud-push').addEventListener('click', async () => {
+    const field = id => document.getElementById(id);
+    const secret = field('backup-key');
+    const hex = bytes => Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+    async function credentials(value) {
+      if (!/^[a-f0-9]{64}$/.test(value)) throw Error('Confira a chave de recuperação.');
+      const raw = Uint8Array.from(value.match(/../g),x=>parseInt(x,16));
+      return {
+        token:'ms1-'+hex(new Uint8Array(await crypto.subtle.digest('SHA-256',raw))),
+        key:await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt'])
+      };
+    }
+    function b64(bytes) {
+      let s = '';
+      for(let i=0;i<bytes.length;i+=8192) s+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      return btoa(s);
+    }
+    async function seal(key,json) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(json));
+      return b64(iv)+'.'+b64(new Uint8Array(encrypted));
+    }
+    async function unseal(key,data) {
+      const [iv,body] = data.split('.').map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+      return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,body));
+    }
+    field('generate-key').onclick = async () => {
+      if (secret.value || !confirm('Somente para a primeira configuração. Guarde a chave fora do aparelho. Ela será necessária para restaurar. Continuar?')) return;
+      secret.value = hex(crypto.getRandomValues(new Uint8Array(32)));
+      secret.type='text';
+      field('activation').value=(await credentials(secret.value)).token;
+    };
+    secret.oninput = () => { secret.type='password'; field('activation').value=''; };
+    async function transfer(push) {
+      const before = JSON.stringify(state);
+      const original = localStorage.getItem(STORAGE_KEY);
       const url = cloudUrlInput.value.trim();
-      if (!url) { setCloudStatus('Cole a URL do Web App do Google Apps Script primeiro.', true); return; }
-      localStorage.setItem(SHEETS_URL_KEY, url);
-      setCloudStatus('Enviando dados para a planilha...', false);
-      try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            meds: state.meds,
-            refills: state.refills,
-            surgeries: state.surgeries,
-            profile: state.profile,
-            prescriptions: (state.prescriptions || []).map(rx => ({
-              id: rx.id, title: rx.title, date: rx.date, expires: rx.expires, medIds: rx.medIds, notes: rx.notes
-            }))
-          })
-        });
-        const data = await res.json();
-        if (data && data.ok) {
-          setCloudStatus('Dados enviados com sucesso para o Google Planilhas!', false);
-          showToast('Planilha atualizada!');
-        } else {
-          setCloudStatus('Erro ao enviar: ' + (data?.error || 'resposta inesperada'), true);
-        }
-      } catch (err) {
-        setCloudStatus('Não foi possível conectar. Verifique a URL e se o acesso está como "Qualquer pessoa".', true);
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) throw Error('Confira a URL terminada em /exec.');
+      const {key,token} = await credentials(secret.value.trim());
+      setCloudStatus('Verificando conexão…');
+      const request = async payload => {
+        const res = await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',
+          signal:AbortSignal.timeout(45000),...(payload ? {method:'POST',body:JSON.stringify({...payload,token})}: {})});
+        if (!res.ok) throw Error('Falha de conexão.');
+        return res.json();
+      };
+      if ((await request()).service !== 'minha-saude-v1') throw Error('Atualize a implantação do Apps Script.');
+      const {versions} = await request({action:'list'});
+      if (!Array.isArray(versions)) throw Error('Confira a chave e a configuração do script.');
+      localStorage.setItem(SHEETS_URL_KEY,url);
+      const read = async id => unseal(key,(await request({action:'read',id})).data);
+      if (push) {
+        if (!original || !state.meds.length || JSON.stringify(JSON.parse(original).meds)!==JSON.stringify(state.meds) || JSON.stringify(JSON.parse(original).meds)===JSON.stringify(createSampleState().meds))
+          throw Error('Confira os remédios salvos neste aparelho antes de enviar.');
+        if (!confirm('Salvar uma nova cópia com '+state.meds.length+' remédio(s)? Confirme que guardou a chave.')) return setCloudStatus('Cancelado.');
+        setCloudStatus('Enviando e conferindo a cópia…');
+        const {id} = await request({action:'write',data:await seal(key,before)});
+        if (!id || await read(id)!==before) throw Error('Cópia não confirmada. Confira as versões.');
+        return setCloudStatus('Backup nº '+id+' verificado. Alterações posteriores exigem novo envio.');
       }
-    });
-
-    document.getElementById('btn-cloud-pull').addEventListener('click', async () => {
-      const url = cloudUrlInput.value.trim();
-      if (!url) { setCloudStatus('Cole a URL do Web App do Google Apps Script primeiro.', true); return; }
-      localStorage.setItem(SHEETS_URL_KEY, url);
-      setCloudStatus('Carregando dados da planilha...', false);
-      try {
-        const res = await fetch(url);
-        const data = await res.json();
-        if (!data || !data.ok) {
-          setCloudStatus('Erro ao carregar: ' + (data?.error || 'resposta inesperada'), true);
-          return;
-        }
-        if (Array.isArray(data.meds) && data.meds.length > 0) state.meds = data.meds;
-        if (Array.isArray(data.refills)) state.refills = data.refills;
-        if (Array.isArray(data.surgeries)) state.surgeries = data.surgeries;
-        if (data.profile) state.profile = { ...defaultProfile(), ...data.profile };
-        saveState();
-        render();
-        setCloudStatus('Dados carregados da planilha com sucesso!', false);
-        showToast('Dados restaurados da planilha!');
-      } catch (err) {
-        setCloudStatus('Não foi possível carregar. Verifique a URL e tente novamente.', true);
-      }
-    });
+      if (!versions.length) return setCloudStatus('Nenhuma cópia disponível.');
+      const choice = prompt('Digite o número da versão para conferir:\n'+versions.map(([id,date])=>id+' — '+new Date(date).toLocaleString('pt-BR')).join('\n'),versions[0][0]);
+      if (!versions.some(([id])=>id===Number(choice))) return setCloudStatus('Cancelado.');
+      const json = await read(Number(choice));
+      const next = JSON.parse(json);
+      if (!next?.meds?.length || !['meds','refills','prescriptions','surgeries'].every(k=>Array.isArray(next[k])) ||
+          !['taken','profile'].every(k=>next[k] && typeof next[k]==='object' && !Array.isArray(next[k]))) throw Error('Cópia inválida.');
+      if (!confirm('Substituir os dados locais por '+next.meds.length+' remédio(s) e '+next.prescriptions.length+' receita(s)? Uma cópia anterior ficará neste aparelho.')) return setCloudStatus('Cancelado.');
+      if (original!==localStorage.getItem(STORAGE_KEY) || before!==JSON.stringify(state)) throw Error('Dados alterados. Tente novamente.');
+      if (original) localStorage.setItem(STORAGE_KEY+'_anterior',original);
+      localStorage.setItem(STORAGE_KEY,json);
+      location.reload();
+    }
+    const controls = Array.from(modalCloud.querySelectorAll('input, button'));
+    for (const action of ['push','pull']) field('btn-cloud-'+action).onclick = async () => {
+      controls.forEach(c=>c.disabled=true);
+      try { await transfer(action==='push'); }
+      catch(e) { setCloudStatus('Operação não confirmada. '+e.message,true); }
+      finally { controls.forEach(c=>c.disabled=false); }
+    };
 
     // Close modals on backdrop click
     [modalMed, modalRefill, modalRx, modalRxView, modalSurgery, modalProfile, modalCloud].forEach(m => {
       m.addEventListener('click', e => {
         if (e.target === m) {
+          if (m === modalCloud) return closeCloudModal();
           m.classList.add('hidden');
           m.classList.remove('flex');
         }
