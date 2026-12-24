@@ -1,4 +1,4 @@
-const version='minha-saude-v12';
+const version='minha-saude-v13';
 const assets=['./','./index.html','./manifest.json','./icon.svg','./app.css'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(version);
