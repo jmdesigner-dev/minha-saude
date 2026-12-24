@@ -70,7 +70,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
  <div class="bar"><button id="emergency" class="panic">✚ &nbsp; Emergência</button><a class="panic" href="tel:192">SAMU 192</a></div>
  <div class="bar" style="margin-top:8px"><button id="editInfo">Minha ficha</button><button id="docs">Documentos</button></div>
  <small id="healthStatus" role="status">Lendo a ficha deste aparelho…</small>
- <small id="offline"></small><div class="bar" style="margin-top:8px"><button class="ok" id="connectNow">Conectar Google</button><button hidden id="stopNow">Desconectar</button></div><small id="cloudState" role="status">Somente neste aparelho · conecte para conferir a nuvem</small>
+ <small id="offline"></small><div class="bar" style="margin-top:8px"><button class="ok" id="connectNow">Conectar Google</button><button hidden id="stopNow">Desconectar</button></div><button hidden id="forgetDevice">Esquecer acesso neste aparelho</button><small id="cloudState" role="status">Somente neste aparelho · conecte para conferir a nuvem</small>
 </div>
 <dialog class="sheet" id="sos" aria-label="Ficha de emergência">
  <header><h2>Ficha de emergência</h2><button onclick="this.closest('dialog').close()">Ir ao app</button></header>
@@ -110,7 +110,9 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
 <article>
 <b>Sincronização da sessão</b>
 <p>Use a senha do backup já existente. A planilha e os originais no Drive serão legíveis para quem tiver acesso a eles. O backup separado é criptografado. Não compartilhe a planilha nem os arquivos.</p>
-<small>Edite pelo app em um aparelho por vez. Enquanto conectado e com o app aberto, alterações são enviadas após 5 segundos. Ao reabrir, reconecte. Se outro aparelho salvou, revise a cópia antes de restaurar.</small>
+<small>Edite pelo app em um aparelho por vez. Enquanto conectado e com o app aberto, alterações são enviadas após 5 segundos. Ao expirar a autorização, reconecte. Se outro aparelho salvou, revise a cópia antes de restaurar.</small>
+<label><input type="checkbox" style="width:auto" id="trustDevice"> Confiar neste aparelho</label>
+<small>Somente em aparelho pessoal. Guarda a chave de backup e o acesso temporário do Google neste navegador. Quem usar este perfil poderá sincronizar sem sua senha. Mantenha a senha guardada para recuperação. Desconectar remove esse acesso local.</small>
 <p id="cloudResult" role="status"></p>
 <button class="ok" id="startSheets">Conectar e sincronizar</button>
 <button hidden id="disconnect">Desconectar</button>
@@ -1982,7 +1984,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       return 'Sem data de verificação com a nuvem.';
     }
     function noteCheck(s){
-      try{localStorage.setItem(stamp(s.id)+':checked',JSON.stringify([s.head,Date.now()]))}catch{}
+      try{localStorage.setItem(stamp(s.id)+':checked',JSON.stringify([s.head,Date.now()]));if(el('lastVerified'))el('lastVerified').textContent=cloudCheckLabel()}catch{}
     }
     function emergency(){
       const p=state.profile,phone=(p.contactPhone||'').replace(/[^0-9+]/g,'');
@@ -1992,7 +1994,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       el('rescue').innerHTML=`
       <div class="bar"><a class="panic wide" href="tel:192">Ligar SAMU · 192</a>${phone?'<a class="wide" href="tel:'+phone+'">Ligar para '+field(p.contactName||phone)+'</a>':''}</div>
       <h3>${esc(p.fullName||"Nome não informado")}${p.birth?' · '+esc(fmt(p.birth)):''}</h3>
-      <small>Ficha deste aparelho · Pode estar desatualizada. ${esc(cloudCheckLabel())}</small>
+      <small>Ficha deste aparelho · Pode estar desatualizada. <span id="lastVerified">${esc(cloudCheckLabel())}</span></small>
       <small>Informações pessoais · ${state.reviewed?'Conferidas em '+new Date(state.reviewed).toLocaleString('pt-BR'):'Conferência pendente'}</small>
       ${!state.reviewed?'<p class="warn">Dados não conferidos. Podem estar incompletos ou desatualizados.</p>':''}
       <article class="critical"><b>Condições e implantes</b><br>${field(p.conditions)}</article>
@@ -2035,6 +2037,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     const scope='https://www.googleapis.com/auth/drive.file', api='https://www.googleapis.com/drive/v3/files';
     const sync=text=>el('syncInfo').textContent=text;
     el('btn-cloud').onclick=async()=>{
+      el('trustDevice').checked=!!trusted;el('pass').closest('label').hidden=false;
       el('client').value=localStorage.getItem('msDriveClient')||'720063294577-n96l3ue5hdmepa7bnd73ffes5hcil5ic.apps.googleusercontent.com';
       el('oauth').open=!localStorage.getItem('msSheetId');
       el('origin').textContent='Origem autorizada: '+location.origin+'. Use apenas o ID público do seu próprio projeto.';
@@ -2119,7 +2122,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     el('undo').onclick=async()=>{try{await restore(await read('previous'))}catch(e){sync(e.message)}};
     const bytes=new TextEncoder();
     async function derive(password,salt){
-      const raw=await crypto.subtle.importKey('raw',bytes.encode(password),'PBKDF2',false,['deriveKey']);
+      const raw=password instanceof CryptoKey?password:await crypto.subtle.importKey('raw',bytes.encode(password),'PBKDF2',false,['deriveKey']);
       return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
     }
     async function encryptBackup(password,json){
@@ -2132,29 +2135,80 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(20,32)},await derive(password,data.slice(4,20)),data.slice(32)))}
       catch{throw Error('Senha incorreta ou cópia danificada.')}
     }
-    // OAuth and the backup password stay in memory for this session only.
+    // Opt-in, scoped to the selected book and client. Never persist the password string.
+    let trusted=null;
+    function deviceRecord(value){
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('snapshots','readwrite'),box=tx.objectStore('snapshots');
+        if(value)box.put(value,'trusted-v1');else box.delete('trusted-v1');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(Error('Não foi possível atualizar o acesso local.'));
+      });
+    }
+    window.addEventListener('storage',event=>{
+      if(event.key==='msAccessRemoved'){
+        trusted=null;disconnect('Acesso encerrado em outra aba.');
+        el('forgetDevice').hidden=true;el('trustDevice').checked=false;
+      }
+    });
+    async function forgetDevice(){
+      trusted=null;disconnect('Acesso local encerrado. Os registros continuam neste aparelho.');
+      el('trustDevice').checked=false;
+      try{await deviceRecord(null);localStorage.setItem('msAccessRemoved',crypto.randomUUID());el('forgetDevice').hidden=true}
+      catch(e){cloudInfo('Falha ao remover o acesso. Tente novamente.')}
+    }
+    el('forgetDevice').onclick=forgetDevice;
+    async function saveDevice(s,client){
+      const key=s.password instanceof CryptoKey?s.password:await crypto.subtle.importKey('raw',bytes.encode(s.password),'PBKDF2',false,['deriveKey']);
+      const seal=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const token=await crypto.subtle.encrypt({name:'AES-GCM',iv},seal,bytes.encode(s.token));
+      if(session!==s)return;
+      const record={id:s.id,client,expires:s.expires,key,seal,iv,token};
+      await deviceRecord(record);
+      if(session!==s)return;
+      s.password=key;trusted=record;el('forgetDevice').hidden=false;
+    }
+    function expireLater(s){
+      setTimeout(()=>{if(session===s)disconnect((revision!==s.saved?'Alterações locais pendentes. ':'')+'Autorização expirada. Reconecte para atualizar os dados.')},Math.max(1,s.expires-Date.now()));
+    }
+    async function resumeDevice(){
+      const attempt=seq,t=await read('trusted-v1');
+      if(!t||attempt!==seq)return;
+      el('forgetDevice').hidden=false;
+      if(t.id!==localStorage.getItem('msSheetId')||t.client!==localStorage.getItem('msDriveClient'))return;
+      trusted=t;
+      const [head,saved]=JSON.parse(localStorage.getItem(stamp(t.id)+':local')||'[]');
+      if(!head||!saved||!revision||head!==localStorage.getItem(stamp(t.id))||Date.now()>=t.expires){
+        disconnect((revision!==saved?'Alterações locais pendentes. ':'')+'Reconecte o Google para atualizar.');return;
+      }
+      const token=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:t.iv},t.seal,t.token));
+      if(seq!==attempt)return;
+      const s=session={id:t.id,token,password:t.key,head,saved,ready:true,expires:t.expires};
+      expireLater(s);el('connectNow').textContent='Atualizar agora';el('stopNow').hidden=el('disconnect').hidden=false;
+      await pushCloud(s);
+    }
     const columns={"Perfil":["Campo","Valor"],"Remédios":["ID","Nome","Miligramagem","Unidade","Estoque","Dose por vez","Horários","Dias p/ alerta","Observações","Situação","Médico","Substitui (ID)"],"Controle Diário":["Data","ID do remédio","Horário previsto","Marcado"],"Reposições":["Data","Remédio","Miligramagem","Quantidade","Unidade","Observação","ID","ID do remédio"],"Histórico":["Registro","Ação","Antes","Depois","Receitas"],"Receitas":["ID","Título / Médico","Data","Validade","Remédios vinculados","Link no Drive","Observações"],"Cirurgias":["ID","Cirurgia / Procedimento","Data","Hospital / Clínica","Cirurgião / Médico","Observações"],"Exames":["ID","Título","Data","Link no Drive"],"Documentos":["ID","Categoria","Título","Data","Link no Drive"],"Ficha de Emergência":["Campo","Valor"],"Versões":["Versão","Data UTC","Revisão local","Backup criptografado (ID)","Assinatura dos dados","Versão anterior"]};
     const names=Object.keys(columns), ledger=names.at(-1);
     const cloudInfo=message=>{if(el('drive').open)sync(message);el('cloudState').textContent=message;el('cloudResult').textContent=message};
     let session=null,autoTimer,busyCloud=false,seq=0;
     function disconnect(message='Conexão encerrada. Os dados continuam neste aparelho.'){
-      seq++;session=null;el('connectNow').textContent='Conectar Google';el('stopNow').hidden=true;clearTimeout(autoTimer);el('disconnect').hidden=true;cloudInfo(message);
+      seq++;session=null;el('connectNow').textContent=trusted?'Reconectar Google':'Conectar Google';el('stopNow').hidden=true;clearTimeout(autoTimer);el('disconnect').hidden=true;cloudInfo(message);
     }
     function queueCloud(){
-      if(!session?.ready){cloudInfo('Salvo apenas neste aparelho · toque em Conectar Google para enviar.');return;}
+      if(!session?.ready){cloudInfo('Salvo apenas neste aparelho · conecte o Google para enviar.');return;}
       clearTimeout(autoTimer);
       cloudInfo('Alterações locais pendentes de envio.');
       autoTimer=setTimeout(()=>pushCloud(session),5000);
     }
     function checkNow(){
-      if(session?.ready&&!busyCloud&&!document.hidden&&navigator.onLine&&!document.querySelector('dialog[open],div.fixed[id^=modal-]:not(.hidden)'))pushCloud(session);
+      if(session?.ready&&!busyCloud&&!document.hidden&&navigator.onLine&&!document.querySelector('dialog[open]:not(#sos),div.fixed[id^=modal-]:not(.hidden)'))pushCloud(session);
     }
     window.addEventListener('online',checkNow);
     window.addEventListener('offline',()=>cloudInfo('Sem internet · dados locais podem estar desatualizados.'));
     document.addEventListener('visibilitychange',checkNow);
     setInterval(checkNow,30000);
     el('sos').addEventListener('close',checkNow);
-    el('stopNow').onclick=()=>disconnect();
+    el('stopNow').onclick=forgetDevice;
     el('connectNow').onclick=async()=>{
       if(session?.ready)return pushCloud(session);
       await el('btn-cloud').onclick();
@@ -2162,7 +2216,11 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       el('drive').querySelector('h2').textContent='Conectar Google';
       el('apiPanel').open=true;
       sync('Entre com a mesma conta Google usada no celular.');
-      el('pass').focus();
+      if(trusted){
+        el('pass').closest('label').hidden=true;
+        sync('Aparelho confiável · confirme sua conta Google para continuar.');
+        el('startSheets').focus();
+      }else el('pass').focus();
     };
     function remember(s){
       localStorage.setItem(stamp(s.id)+':local',JSON.stringify([s.head,s.saved||'']));
@@ -2211,14 +2269,14 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
           }
         }
         if(!clean&&(revision||legacy)&&!(initial&&!known&&addedDoses(state,remote).length))throw Error('Há dados diferentes nos dois aparelhos. Envio bloqueado. Guarde um backup local e compare as versões em Backup seguro.');
-        if(document.querySelector('dialog[open]:not(#drive),div.fixed[id^=modal-]:not(.hidden)')||document.activeElement?.matches('input:not(#pass):not(#repeat),textarea,select')){
+        if((el('sos').open&&(el('sos').scrollTop>0||el('rescue').querySelector('details[open]')))||document.querySelector('dialog[open]:not(#drive):not(#sos),div.fixed[id^=modal-]:not(.hidden)')||document.activeElement?.matches('input:not(#pass):not(#repeat),textarea,select')){
           if(!initial){cloudInfo('Nova versão disponível · feche a edição para atualizar.');return false}
           throw Error('Feche a edição e reconecte para receber as alterações.');
         }
-        if(initial&&!confirm('Carregar a versão de '+new Date(last[1]).toLocaleString('pt-BR')+'? '+summary(remote)+'. A cópia local anterior ficará guardada.'))throw Error('Importação cancelada.');
+        if(initial&&!(trusted&&trusted.id===s.id&&clean)&&!confirm('Carregar a versão de '+new Date(last[1]).toLocaleString('pt-BR')+'? '+summary(remote)+'. A cópia local anterior ficará guardada.'))throw Error('Importação cancelada.');
         remote.reviewed=null;
         document.body.inert=true;
-        try{await commit(remote,true);state=remote;status();render()}finally{document.body.inert=false}
+        try{await commit(remote,true);state=remote;status();render();if(el('sos').open)emergency()}finally{document.body.inert=false}
       }
       s.head=head;s.saved=revision;remember(s);
     }
@@ -2306,20 +2364,24 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     async function pushCloud(s){
       if(!s||s!==session||!s.ready)return;
       if(busyCloud){queueCloud();return}
-      if(!navigator.onLine){cloudInfo('Offline. Envio pendente ao reconectar.');return}
+      if(!navigator.onLine){cloudInfo(s.saved===revision?'Offline · exibindo a cópia local.':'Offline. Envio pendente ao reconectar.');return}
       busyCloud=true;
       try{
         await pending;
+        const local=await read('current');
+        if(local?.revision!==revision)throw Error('Outra aba alterou os registros. Reabra o app antes de editar.');
+        if(session!==s)return;
         const x=structuredClone(state);
         if(x.meds.some(demo)||!revision&&!legacy)throw Error('Confira os dados locais antes de enviar.');
         cloudInfo('Conferindo versões e arquivos…');
         const b=await inspectBook(s);
+        if(session!==s)return;
         if((b.last?.[0]||'')!==s.head){
           if(!b.last||!b.history.some(row=>row[0]===s.head))throw Error('Histórico divergente.');
           if(await reconcile(s,b.last,false)===false)return;
           cloudInfo('Atualizado pela nuvem às '+new Date().toLocaleTimeString('pt-BR'));return;
         }
-        if(x.revision===s.saved&&s.head){noteCheck(s);cloudInfo('Google conectado · conferido às '+new Date().toLocaleTimeString('pt-BR'));return}
+        if(x.revision===s.saved&&s.head){if(x.revision!==state.revision){queueCloud();return}noteCheck(s);cloudInfo('Google conectado · conferido às '+new Date().toLocaleTimeString('pt-BR'));return}
         const links=await originals(s,x),rows=tables(x,links);
         const now=new Date().toISOString(),v=crypto.randomUUID(),hash=await tableHash(rows);
         const snapshot=await encryptBackup(s.password,JSON.stringify(x));
@@ -2348,8 +2410,10 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     }
     async function connectSheets(){
       if(busyCloud)return cloudInfo('Aguarde o término do envio.');
-      const client_id=el('client').value.trim(),password=el('pass').value;
-      if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(client_id)||password.length<12)return cloudInfo('Confira o ID e a senha de pelo menos 12 caracteres.');
+      const client_id=el('client').value.trim(),optIn=el('trustDevice').checked;
+      const reuse=trusted&&trusted.client===client_id&&trusted.id===localStorage.getItem('msSheetId')&&!el('pass').value;
+      const password=reuse?trusted.key:el('pass').value;
+      if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(client_id)||(!reuse&&password.length<12))return cloudInfo('Confira o ID e a senha de pelo menos 12 caracteres.');
       if(!window.google?.accounts?.oauth2)return cloudInfo('Aguarde o carregamento do Google.');
       const id=localStorage.getItem('msSheetId')||'', pickerKey=el('pickerKey').value.trim();
       const repeated=password===el('repeat').value;
@@ -2363,7 +2427,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         if(seq!==attempt)return;
         const s=session={id,token:r.access_token,password,expires:Date.now()+(Number(r.expires_in||3600)-45)*1000};
         el('disconnect').hidden=false;
-        setTimeout(()=>{if(session===s)disconnect('Sessão encerrada. Reconecte para enviar novas alterações.')},Math.max(1,s.expires-Date.now()));
+        expireLater(s);
         if(!id&&!pickerKey){
           const params=new URLSearchParams({q:"trashed=false and mimeType='application/vnd.google-apps.spreadsheet' and 'me' in owners",fields:'nextPageToken,files(id,name,shared)',pageSize:'100'});
           const list=await jsonGoogle(s,api+'?'+params);
@@ -2404,6 +2468,9 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         localStorage.setItem('msSheetId',s.id);localStorage.setItem('msDriveClient',client_id);
         if(!revision){await pending;if(!revision){await commit(state);if(s.head){s.saved=revision;remember(s)}}}
         if(session!==s)return;
+        if(optIn)await saveDevice(s,client_id);
+        else if(trusted){await deviceRecord(null);trusted=null;el('forgetDevice').hidden=true}
+        if(session!==s)return;
         s.ready=true;
         el('connectNow').textContent='Atualizar agora';el('stopNow').hidden=false;
         if(el('drive').classList.contains('fast'))el('drive').close();
@@ -2411,8 +2478,8 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       }catch(e){if(attempt===seq)disconnect(e.message)}
     }
     el('startSheets').onclick=connectSheets;
-    el('disconnect').onclick=()=>disconnect();
-    el('changeSheet').onclick=()=>{disconnect('Selecione a planilha novamente ao conectar.');localStorage.removeItem('msSheetId')};
+    el('disconnect').onclick=forgetDevice;
+    el('changeSheet').onclick=async()=>{await forgetDevice();disconnect('Selecione a planilha novamente ao conectar.');localStorage.removeItem('msSheetId')};
 
     async function driveAction(mode,id){
       const client_id=el('client').value.trim(), password=el('pass').value;
@@ -2488,6 +2555,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>el('offline').textContent='App armazenado neste dispositivo. Teste em modo avião.').catch(()=>el('offline').textContent='Abertura offline não confirmada.');
     }
     if(hasRescueData())emergency();
+    resumeDevice().catch(()=>cloudInfo('Conecte o Google para retomar. Ficha local disponível.'));
     })().catch(err=>{
       document.getElementById('healthStatus').textContent='Não foi possível abrir os registros. Não limpe os dados. '+err.message;
       document.querySelector('body > .max-w-4xl').hidden=true;
