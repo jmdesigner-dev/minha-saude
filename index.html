@@ -1967,6 +1967,23 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         await saveState(true);el('attach').reset();files('files',true);el('library').scrollTop=0;
       };reader.readAsDataURL(f);
     };
+    function hasRescueData(){
+      return state.reviewed||Object.values(state.profile).some(Boolean)||state.meds.some(m=>!demo(m))||state.surgeries.length||state.documents.length||state.prescriptions.length;
+    }
+    function cloudCheckLabel(){
+      try{
+        const id=localStorage.getItem('msSheetId');
+        if(id){
+          const [head,at]=JSON.parse(localStorage.getItem(stamp(id)+':checked')||'[]');
+          if(head&&head===localStorage.getItem(stamp(id))&&at&&at<=Date.now())
+            return 'Última verificação com a nuvem em '+new Date(at).toLocaleString('pt-BR')+'.';
+        }
+      }catch{}
+      return 'Sem data de verificação com a nuvem.';
+    }
+    function noteCheck(s){
+      try{localStorage.setItem(stamp(s.id)+':checked',JSON.stringify([s.head,Date.now()]))}catch{}
+    }
     function emergency(){
       const p=state.profile,phone=(p.contactPhone||'').replace(/[^0-9+]/g,'');
       const meds=current(), today=getTodayKey();
@@ -1975,6 +1992,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       el('rescue').innerHTML=`
       <div class="bar"><a class="panic wide" href="tel:192">Ligar SAMU · 192</a>${phone?'<a class="wide" href="tel:'+phone+'">Ligar para '+field(p.contactName||phone)+'</a>':''}</div>
       <h3>${esc(p.fullName||"Nome não informado")}${p.birth?' · '+esc(fmt(p.birth)):''}</h3>
+      <small>Ficha deste aparelho · Pode estar desatualizada. ${esc(cloudCheckLabel())}</small>
       <small>Informações pessoais · ${state.reviewed?'Conferidas em '+new Date(state.reviewed).toLocaleString('pt-BR'):'Conferência pendente'}</small>
       ${!state.reviewed?'<p class="warn">Dados não conferidos. Podem estar incompletos ou desatualizados.</p>':''}
       <article class="critical"><b>Condições e implantes</b><br>${field(p.conditions)}</article>
@@ -1982,7 +2000,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       <p>Contato: ${field(p.contactName)} · ${field(p.contactPhone)}</p>
       <nav class="bar" style="margin-top:12px"><button onclick="document.getElementById('ops').scrollIntoView({block:'center'})">Cirurgias</button><button onclick="document.getElementById('sosFiles').scrollIntoView({block:'center'})">Receitas e exames</button></nav>
       <h3>Medicamentos em uso</h3>
-      <small>Horários previstos. As marcações de hoje (${fmt(today)}) são relatos de uso.</small>
+      <small>Horários previstos. Marcações de hoje (${fmt(today)}) neste aparelho. Sem marcação, não é possível saber se a dose foi tomada.</small>
       ${state.meds.some(demo)?'<p class="warn">Itens originados em exemplos foram omitidos. Lista incompleta.</p>':''}
       ${meds.map(m=>{
         const checked=m.times.filter(t=>state.taken[today]?.[m.id+'@'+t]);
@@ -2002,7 +2020,13 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     }
     el('editInfo').onclick=()=>window.openProfileModal();
     el('emergency').onclick=emergency;
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&el('sos').open)emergency()});
+    let awaySince=0;
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){awaySince=Date.now();return}
+      const resume=awaySince&&Date.now()-awaySince>=60000;
+      awaySince=0;
+      if(el('sos').open||resume&&hasRescueData())emergency();
+    });
     el('input-import').onchange=async e=>{
       const f=e.target.files[0];e.target.value='';
       if(f)try{await restore(JSON.parse(await f.text()))}catch(err){alert(err.message)}
@@ -2129,6 +2153,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     window.addEventListener('offline',()=>cloudInfo('Sem internet · dados locais podem estar desatualizados.'));
     document.addEventListener('visibilitychange',checkNow);
     setInterval(checkNow,30000);
+    el('sos').addEventListener('close',checkNow);
     el('stopNow').onclick=()=>disconnect();
     el('connectNow').onclick=async()=>{
       if(session?.ready)return pushCloud(session);
@@ -2141,7 +2166,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     };
     function remember(s){
       localStorage.setItem(stamp(s.id)+':local',JSON.stringify([s.head,s.saved||'']));
-      localStorage.setItem(stamp(s.id),s.head);
+      localStorage.setItem(stamp(s.id),s.head);noteCheck(s);
     }
     function equivalent(x){
       const {revision,reviewed,...rest}=x;
@@ -2294,7 +2319,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
           if(await reconcile(s,b.last,false)===false)return;
           cloudInfo('Atualizado pela nuvem às '+new Date().toLocaleTimeString('pt-BR'));return;
         }
-        if(x.revision===s.saved&&s.head){cloudInfo('Google conectado · conferido às '+new Date().toLocaleTimeString('pt-BR'));return}
+        if(x.revision===s.saved&&s.head){noteCheck(s);cloudInfo('Google conectado · conferido às '+new Date().toLocaleTimeString('pt-BR'));return}
         const links=await originals(s,x),rows=tables(x,links);
         const now=new Date().toISOString(),v=crypto.randomUUID(),hash=await tableHash(rows);
         const snapshot=await encryptBackup(s.password,JSON.stringify(x));
@@ -2462,7 +2487,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>el('offline').textContent='App armazenado neste dispositivo. Teste em modo avião.').catch(()=>el('offline').textContent='Abertura offline não confirmada.');
     }
-    if(state.reviewed || state.profile.conditions || state.profile.fullName || state.meds.some(m=>!demo(m)) || state.surgeries.length)emergency();
+    if(hasRescueData())emergency();
     })().catch(err=>{
       document.getElementById('healthStatus').textContent='Não foi possível abrir os registros. Não limpe os dados. '+err.message;
       document.querySelector('body > .max-w-4xl').hidden=true;
