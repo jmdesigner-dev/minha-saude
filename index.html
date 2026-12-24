@@ -536,7 +536,8 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
 
     const el=id=>document.getElementById(id);
     const fmt=d=>d?d.split('-').reverse().join('/'):'Data não informada';
-    const demo=m=>/^m[1-5]$/.test(m.id)&&m.checkedByOwner!==true;
+    const oldExamples=[["m1", "Losartana Potássica", "50 mg"], ["m2", "Metformina", "850 mg"], ["m3", "Levotiroxina Sódica", "50 mcg"], ["m4", "Rosuvastatina Cálcica", "10 mg"], ["m5", "Vitamina D3", "2.000 UI"]];
+    const demo=m=>m.checkedByOwner!==true && oldExamples.some(([id,name,mg])=>m.id===id && m.name===name && m.mg===mg);
     function validate(x){
       if(!x || !Array.isArray(x.meds)) throw Error('Arquivo sem lista de medicamentos.');
       for(const k of ['refills','surgeries','prescriptions','documents']) {
@@ -553,6 +554,21 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       }
       for(const m of x.meds) if(typeof m.name!=='string'||!Array.isArray(m.times)||m.times.some(t=>!/^\d\d:\d\d$/.test(t)))fail();
       for(const f of [...x.prescriptions,...x.documents]) if(f.dataUrl&&!/^data:(image\/(png|jpeg|webp|gif)|application\/pdf);base64,[A-Za-z0-9+/=]+$/.test(f.dataUrl)) fail();
+      // Keep the original import intact. Separate the seeded history from real entries.
+      const seeded=x.refills.filter(r=>r.id==='r1'&&r.medId==='m3'&&r.note==='1 caixa (exemplo)'&&r.medName===oldExamples[2][1]);
+      if(seeded.length){
+        x.legacyExamples??={};
+        x.legacyExamples.refills=seeded;
+        x.refills=x.refills.filter(r=>!seeded.includes(r));
+        const m=x.meds.find(m=>m.id==='m3');
+        for(const [date,day] of Object.entries(x.taken)){
+          if(day?.['m3@07:00']===true && (!m||demo(m)||!m.times.includes('07:00'))){
+            x.unverifiedTaken??=[];
+            x.unverifiedTaken.push({date,id:'m3@07:00',record:true});
+            delete day['m3@07:00'];
+          }
+        }
+      }
       return x;
     }
     const db=await new Promise((resolve,reject)=>{
@@ -577,7 +593,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       return x.meds.length+' remédios, '+x.surgeries.length+' cirurgias, '+x.prescriptions.length+' receitas, '+x.documents.length+' anexos';
     }
     function status(){
-      el('healthStatus').textContent=summary(state)+' • '+(state.reviewed?'Ficha conferida em '+new Date(state.reviewed).toLocaleDateString('pt-BR'):'Ficha pendente de conferência')+(state.meds.some(demo)?' • Revise os itens de demonstração em Estoque.':'');
+      el('healthStatus').textContent=summary(state)+' • '+(state.reviewed?'Ficha conferida em '+new Date(state.reviewed).toLocaleDateString('pt-BR'):'Ficha pendente de conferência')+(state.meds.some(demo)?' • Revise os itens de demonstração em Estoque.':'')+(state.legacyExamples?' • Histórico de demonstração separado para revisão.':'');
     }
     function commit(next,restore=false){
       return new Promise((resolve,reject)=>{
