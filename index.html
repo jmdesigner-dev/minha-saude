@@ -70,8 +70,32 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
  <div class="bar"><button id="emergency" class="panic">✚ &nbsp; Emergência</button><a class="panic" href="tel:192">SAMU 192</a></div>
  <div class="bar" style="margin-top:8px"><button id="editInfo">Minha ficha</button><button id="docs">Documentos</button></div>
  <small id="healthStatus" role="status">Lendo a ficha deste aparelho…</small>
- <small id="offline"></small><div class="bar" style="margin-top:8px"><button class="ok" id="connectNow">Conectar Google</button><button hidden id="stopNow">Desconectar</button></div><button hidden id="forgetDevice">Esquecer acesso neste aparelho</button><small id="cloudState" role="status">Somente neste aparelho · conecte para conferir a nuvem</small>
+ <small id="offline"></small><div class="bar" style="margin-top:8px"><button class="ok" id="connectNow">Conectar Google</button><button id="bridgeButton">Ativar sincronização automática</button><button hidden id="stopNow">Desconectar</button></div><button hidden id="forgetDevice">Esquecer acesso neste aparelho</button><small id="cloudState" role="status">Somente neste aparelho · conecte para conferir a nuvem</small>
 </div>
+<dialog class="sheet" id="bridge">
+<header><h2>Sincronização automática</h2><button onclick="this.closest('dialog').close()">Voltar</button></header>
+<section>
+<div id="setup14">
+<article><b>Primeiro aparelho</b><p>Comece pelo celular com os dados mais recentes. Confira a ficha e guarde um backup seguro antes de mudar. Depois da ativação, use este modo nos demais aparelhos. As abas antigas e os arquivos anteriores ficam preservados, sem novas atualizações pelo modo automático.</p>
+<button id="generate14" class="ok">Gerar chave no primeiro aparelho</button></article>
+<label>Chave de recuperação · nos demais aparelhos, cole a mesma chave<input id="secret14" type="password" autocomplete="off" spellcheck="false"></label>
+<div class="bar"><button id="show14">Mostrar chave</button><button id="copy14">Copiar chave</button></div><small id="keyCopied14" role="status"></small>
+<small>Antes de sair desta tela, salve a chave em um gerenciador de senhas. O app não mostrará a chave após a ativação. Quem tiver a chave e o endereço poderá ler e alterar os dados. Não envie a chave pelo chat nem cole na planilha.</small>
+<details id="install14"><summary>Configurar a planilha uma única vez</summary>
+<p>1. Na planilha privada, abra Extensões → Apps Script. Substitua o código anterior do Minha Saúde pelo código v2 e salve.</p>
+<button id="script14">Copiar código do Apps Script v2</button><small id="scriptCopied14" role="status"></small>
+<p>2. Execute configurar, autorize o script e volte à planilha. Cole somente o código de ativação abaixo.</p>
+<label>Código de ativação<input readonly id="token14"></label><button id="copyToken14">Copiar ativação</button><small id="tokenCopied14" role="status"></small>
+<p>3. Em Implantar → Nova implantação → Aplicativo da Web, escolha executar como você e acesso para qualquer pessoa. A URL recebe solicitações externas. O script exige o código secreto, e os dados são criptografados antes do envio. Mantenha a planilha privada.</p></details>
+<label>URL do aplicativo da Web<input type="url" id="url14" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+<label><input type="checkbox" id="consent14" style="width:auto"> Guardei a chave de recuperação. Este perfil é pessoal. Autorizo guardar o acesso neste navegador e sincronizar automaticamente.</label>
+<button class="ok" id="enable14">Conferir e ativar</button>
+</div>
+<div id="active14" hidden><p>Sincronização pelo Apps Script. As cópias criptografadas ficam em Backups_v2 e Anexos_v2. Não edite essas abas. Para outro aparelho, use a mesma chave de recuperação e o endereço abaixo.</p>
+<input readonly id="currentUrl14"><button id="refresh14">Atualizar agora</button>
+<button id="remove14">Desativar e esquecer neste navegador</button></div>
+<p id="result14" role="status"></p>
+</section></dialog>
 <dialog class="sheet" id="sos" aria-label="Ficha de emergência">
  <header><h2>Ficha de emergência</h2><button onclick="this.closest('dialog').close()">Ir ao app</button></header>
  <section id="rescue"></section>
@@ -738,6 +762,11 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       if(x.meds.length && x.meds.every(demo) && !x.surgeries.length && !x.documents.length && !x.prescriptions.length && !Object.values(x.profile).some(Boolean)) throw Error('Arquivo apenas com itens de demonstração. Restauração bloqueada.');
       if(!confirm('Neste aparelho: '+summary(state)+'\nCópia escolhida: '+summary(x)+'\nSubstituir os dados locais? A versão anterior ficará guardada neste aparelho.'))return;
       x.reviewed=null;
+      if(working14)throw Error('Aguarde a sincronização.');
+      if(bridge){
+        if(!confirm('A restauração desativará a sincronização automática. Guarde a chave para reconectar. Continuar?'))return;
+        await persist14(null);bridge=null;localStorage.setItem('msBridgeMode',crypto.randomUUID());
+      }
       await pending;await commit(x,true);
       disconnect();
       const previousBook=localStorage.getItem('msSheetId');
@@ -1528,7 +1557,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         showToast(`${med.name} (${time}) marcado como tomado!`);
       }
       saveState(true).then(()=>{
-        if(!session?.ready)showToast('Dose salva apenas aqui. Conecte o Google para enviar.');
+        if(!bridge&&!session?.ready)showToast('Dose salva apenas aqui. Conecte o Google para enviar.');
       }).catch(()=>{});
       render();
     };
@@ -1973,6 +2002,10 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
       return state.reviewed||Object.values(state.profile).some(Boolean)||state.meds.some(m=>!demo(m))||state.surgeries.length||state.documents.length||state.prescriptions.length;
     }
     function cloudCheckLabel(){
+      if(bridge){
+        if(bridge.saved!==revision)return 'Alterações locais pendentes.';
+        return 'Última verificação em '+new Date(checked14||bridge.checked).toLocaleString('pt-BR')+'.';
+      }
       try{
         const id=localStorage.getItem('msSheetId');
         if(id){
@@ -2194,13 +2227,218 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     function disconnect(message='Conexão encerrada. Os dados continuam neste aparelho.'){
       seq++;session=null;el('connectNow').textContent=trusted?'Reconectar Google':'Conectar Google';el('stopNow').hidden=true;clearTimeout(autoTimer);el('disconnect').hidden=true;cloudInfo(message);
     }
+    let bridge=null,working14=false,delay14,checked14=0;
+    const say14=msg=>{el('result14').textContent=msg;cloudInfo(msg)};
+    const warn14=e=>say14((e.message==='Failed to fetch'?'Sem resposta. Verifique a internet, a URL e o acesso da implantação.':e.message)+' Cópia local preservada.');
+    function binary14(arr){
+      let str='';
+      for(let i=0;i<arr.length;i+=16384)str+=String.fromCharCode(...arr.subarray(i,i+16384));
+      return btoa(str);
+    }
+    const raw14=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+    async function credentials14(){
+      const text=el('secret14').value.trim();
+      if(!/^MS2-[A-Za-z0-9+/]{43}=$/.test(text))throw Error('Use a chave de recuperação MS2 do primeiro aparelho.');
+      const raw=raw14(text.slice(4));
+      return {key:await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']),token:'ms2-'+await fingerprint(raw)};
+    }
+    async function protect14(b,plain,kind){
+      const iv=crypto.getRandomValues(new Uint8Array(12));
+      const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:bytes.encode(kind)},b.key,bytes.encode(plain)));
+      const out=new Uint8Array(12+data.length);out.set(iv);out.set(data,12);
+      if(out.length>2399999)throw Error('Registro muito grande. O envio foi interrompido.');
+      return binary14(out);
+    }
+    async function open14(b,data,kind){
+      const a=raw14(data);
+      return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12),additionalData:bytes.encode(kind)},b.key,a.slice(12)));
+    }
+    async function rpc14(b,action,params={}){
+      if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(b.url))throw Error('Confira a URL do Apps Script terminada em /exec.');
+      const res=await fetch(b.url,{method:'POST',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(90000),body:JSON.stringify({action,token:b.token,...params})});
+      const r=await res.json().catch(()=>null);
+      if(!res.ok||!r||r.error||!Number.isSafeInteger(r.id)||r.id<1||action==='head'&&r.version!==2)throw Error(r?.error||'Resposta inválida. Confira a implantação v2.');
+      return r;
+    }
+    const items14=x=>[...x.documents,...x.prescriptions];
+    async function snapshot14(b,x,base){
+      const data=structuredClone(x),refs={};
+      for(const f of items14(data)){
+        if(!f.dataUrl)continue;
+        const hash=await fingerprint(bytes.encode(f.dataUrl));
+        if(!refs[hash])refs[hash]=b.refs?.[hash]||[];
+        if(!refs[hash].length){
+          say14('Enviando e verificando anexo…');
+          for(let i=0;i<f.dataUrl.length;i+=1500000){
+            const part=f.dataUrl.slice(i,i+1500000);
+            const cipher=await protect14(b,part,'file');
+            const {id}=await rpc14(b,'put',{data:cipher});
+            if((await rpc14(b,'get',{id})).data!==cipher)throw Error('Anexo não confirmado.');
+            refs[hash].push(id);
+          }
+        }
+        f.dataUrl={hash};
+      }
+      const cipher=await protect14(b,JSON.stringify({data,refs}),'version-'+(base+1));
+      if((await read('current'))?.revision!==x.revision)throw Error('Dados alterados durante o envio. Tente atualizar novamente.');
+      const {id}=await rpc14(b,'write',{data:cipher,base});
+      if(id!==base+1)throw Error('Versão inesperada.');
+      const verify=await receive14(b,id,x);
+      if(JSON.stringify(verify.data)!==JSON.stringify(x))throw Error('Falha na conferência da cópia.');
+      return {head:id,saved:x.revision,refs};
+    }
+    async function receive14(b,id,local){
+      const obj=JSON.parse(await open14(b,(await rpc14(b,'read',{id})).data,'version-'+id));
+      const cache=new Map();
+      for(const f of items14(local))if(f.dataUrl)cache.set(await fingerprint(bytes.encode(f.dataUrl)),f.dataUrl);
+      for(const f of items14(obj.data)){
+        if(!f.dataUrl)continue;
+        const hash=f.dataUrl.hash;
+        if(!cache.has(hash)){
+          let value='';
+          for(const part of obj.refs[hash])value+=await open14(b,(await rpc14(b,'get',{id:part})).data,'file');
+          if(await fingerprint(bytes.encode(value))!==hash)throw Error('Anexo incompleto.');
+          cache.set(hash,value);
+        }
+        f.dataUrl=cache.get(hash);
+      }
+      validate(obj.data);
+      if(obj.data.meds.some(demo))throw Error('Cópia com exemplos. Confira os registros.');
+      return obj;
+    }
+    function persist14(b){
+      return new Promise((resolve,reject)=>{
+        const tx=db.transaction('snapshots','readwrite'),box=tx.objectStore('snapshots');
+        if(b){box.put(b,'bridge14');box.delete('trusted-v1')}else box.delete('bridge14');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(Error('Não foi possível guardar o acesso.'));
+      });
+    }
+    function clearNotices14(){
+      for(const id of ['keyCopied14','scriptCopied14','tokenCopied14'])el(id).textContent='';
+      el('consent14').checked=false;
+    }
+    function mode14(){
+      el('active14').hidden=!bridge;el('setup14').hidden=!!bridge;
+      el('apiPanel').hidden=!!bridge;
+      el('currentUrl14').value=bridge?.url||'';
+      el('connectNow').textContent=bridge?'Atualizar agora':trusted?'Reconectar Google':'Conectar Google';
+      el('bridgeButton').textContent=bridge?'Sincronização ativa':'Ativar sincronização automática';
+      if(bridge)el('stopNow').hidden=el('forgetDevice').hidden=true;
+    }
+    async function waitLocal14(){
+      await pending;
+      if(blocked||(await read('current'))?.revision!==revision)throw Error('Reabra o app. Outra aba pode ter alterações.');
+    }
+    async function sync14(b,first=false){
+      if(!b||working14||busyCloud)return;
+      working14=true;el('enable14').disabled=el('remove14').disabled=true;
+      try{
+        if(!navigator.onLine)throw Error('Sem internet. Sincronização pendente.');
+        await waitLocal14();
+        if(first)say14('Verificando conexão com o Apps Script…');
+        const {id}=await rpc14(b,'head');
+        if(id<(b.head||1))throw Error('Histórico incompleto. Envio bloqueado.');
+        await waitLocal14();
+        let next;
+        if(id===1||id===b.head&&revision!==b.saved){
+          if((!revision&&!legacy)||!hasRescueData()||state.meds.some(demo))throw Error('Confira a ficha local antes do primeiro envio.');
+          if(id===1&&(!first||!confirm('Iniciar a nuvem com os dados DESTE aparelho? '+summary(state)+'. Confirme somente se esta for sua cópia mais recente.')))throw Error('Primeiro envio cancelado.');
+          if(!revision&&legacy){document.body.inert=true;try{await commit(state)}finally{document.body.inert=false}}
+          say14('Salvando cópia criptografada…');
+          next=await snapshot14(b,structuredClone(state),id);
+        }else if(id!==b.head){
+          const remote=await receive14(b,id,state);
+          await waitLocal14();
+          if(equivalent(remote.data)!==equivalent(state)||!revision){
+            if(!first&&b.saved!==revision)throw Error('Conflito. Há alterações nos dois aparelhos. Salve uma cópia protegida antes de comparar as versões.');
+            if(!first&&document.querySelector('dialog[open]:not(#sos):not(#bridge),div.fixed[id^=modal-]:not(.hidden)'))throw Error('Feche a edição para atualizar.');
+            if(!first&&el('sos').open&&(el('sos').scrollTop>0||el('rescue').querySelector('details[open]')))throw Error('Nova versão disponível. Feche a ficha para atualizar.');
+            if(first&&!confirm('Nuvem: '+summary(remote.data)+'\nNeste aparelho: '+summary(state)+'\nCarregar a nuvem e substituir os dados deste aparelho? A versão local anterior ficará guardada. Cancele se houver registros locais mais recentes.'))throw Error('Importação cancelada.');
+            document.body.inert=true;
+            try{
+              remote.data.reviewed=null;
+              await commit(remote.data,true);state=remote.data;render();status();
+              if(el('sos').open)emergency();
+            }finally{document.body.inert=false}
+          }
+          next={saved:revision,head:id,refs:remote.refs};
+        }
+        if(next){
+          const updated={...b,...next,checked:Date.now()};
+          await persist14(updated);
+          bridge=updated;
+          if(first){
+            trusted=null;disconnect();mode14();el('secret14').value=el('token14').value='';
+            localStorage.setItem('msBridgeMode',crypto.randomUUID());
+          }
+        }
+        checked14=Date.now();
+        if(el('lastVerified'))el('lastVerified').textContent=cloudCheckLabel();
+        if(bridge.saved!==revision){queueCloud();return}
+        say14('Sincronizado · versão '+bridge.head+' · '+new Date().toLocaleString('pt-BR'));
+      }catch(e){warn14(e)}
+      finally{working14=false;el('enable14').disabled=el('remove14').disabled=false}
+    }
+    el('bridgeButton').onclick=()=>{
+      if(busyCloud)return cloudInfo('Aguarde o término do envio.');
+      mode14();el('bridge').showModal();
+    };
+    el('generate14').onclick=async()=>{
+      if(el('secret14').value&&!confirm('Gerar outra chave? A chave anterior será removida deste campo.'))return;
+      clearNotices14();el('secret14').value='MS2-'+binary14(crypto.getRandomValues(new Uint8Array(32)));
+      el('token14').value=(await credentials14()).token;
+      el('install14').open=true;
+      el('result14').textContent='Guarde a chave de recuperação antes de continuar.';
+    };
+    el('secret14').oninput=async()=>{clearNotices14();el('token14').value='';try{el('token14').value=(await credentials14()).token}catch{}};
+    el('show14').onclick=()=>{
+      const show=el('secret14').type==='password';el('secret14').type=show?'text':'password';
+      el('show14').textContent=show?'Ocultar chave':'Mostrar chave';
+    };
+    el('bridge').onclose=()=>{if(el('secret14').type==='text')el('show14').click()};
+    async function copy14(value,target){
+      try{if(!value)throw Error();await navigator.clipboard.writeText(value);el(target).textContent='Copiado.'}
+      catch{el(target).textContent='Não foi possível copiar. Confira o campo e a permissão do navegador.'}
+    }
+    el('copy14').onclick=()=>copy14(el('secret14').value,'keyCopied14');
+    el('copyToken14').onclick=()=>copy14(el('token14').value,'tokenCopied14');
+    el('script14').onclick=()=>copy14("// Minha Saúde v2. Abra pela planilha privada. Execute apenas configurar.\nfunction configurar() {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  const ui = SpreadsheetApp.getUi();\n  const props = PropertiesService.getScriptProperties();\n  if (props.getProperty('ms2')) return ui.alert('Já configurado. Não crie outra chave.');\n  const r = ui.prompt('Cole apenas o código de ativação ms2- do Minha Saúde.', ui.ButtonSet.OK_CANCEL);\n  if (r.getSelectedButton() !== ui.Button.OK) return;\n  const token = r.getResponseText().trim();\n  if (!/^ms2-[a-f0-9]{64}$/.test(token)) return ui.alert('Código inválido.');\n  if (ss.getSheetByName('Backups_v2') || ss.getSheetByName('Anexos_v2')) throw Error('Abas existentes. Não apague as cópias.');\n  const tabs = ['Backups_v2','Anexos_v2'].map(name => {\n    const t = ss.insertSheet(name);\n    t.appendRow(['Registro','Data UTC','Partes','Dados criptografados']);\n    return t.getSheetId();\n  });\n  props.setProperty('ms2',JSON.stringify({book:ss.getId(),tabs,token}));\n  ui.alert('Configurado. Guarde a chave de recuperação fora da planilha.');\n}\nfunction reply_(data) {\n  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);\n}\nfunction doGet(){return reply_({service:'minha-saude-v2'});}\nfunction doPost(e){\n  const lock=LockService.getScriptLock();\n  try{\n    const cfg=JSON.parse(PropertiesService.getScriptProperties().getProperty('ms2'));\n    const q=JSON.parse(e.postData.contents);\n    if(!cfg || !cfg.token || q.token!==cfg.token)return reply_({error:'Acesso negado. Confira a chave e a implantação.'});\n    if(!['head','read','write','put','get'].includes(q.action))throw Error();\n    lock.waitLock(15000);\n    const ss=SpreadsheetApp.openById(cfg.book);\n    const files=q.action==='get'||q.action==='put';\n    const t=ss.getSheetByName(files?'Anexos_v2':'Backups_v2');\n    if(!t||t.getSheetId()!==cfg.tabs[files?1:0])throw Error();\n    const last=t.getLastRow();\n    if(last<1 || (last>1 && t.getRange(last,1).getValue()!==last))throw Error();\n    if(q.action==='head')return reply_({version:2,id:last});\n    if(q.action==='read'||q.action==='get'){\n      if(!Number.isInteger(q.id)||q.id<2||q.id>last)throw Error();\n      const row=t.getRange(q.id,1,1,t.getLastColumn()).getValues()[0];\n      if(row[0]!==q.id||!Number.isInteger(row[2])||row[2]<1||row[2]>row.length-3)throw Error();\n      return reply_({id:q.id,data:row.slice(3,3+row[2]).map(x=>String(x).slice(1)).join('')});\n    }\n    if(!files && q.base!==last)return reply_({error:'Conflito entre aparelhos. Envio cancelado.'});\n    if(typeof q.data!=='string'||q.data.length<40||q.data.length>3200000||/[^A-Za-z0-9+/=]/.test(q.data))throw Error();\n    const parts=q.data.match(/.{1,40000}/g).map(x=>'#'+x);\n    const row=[last+1,new Date().toISOString(),parts.length,...parts];\n    if(t.getMaxColumns()<row.length)t.insertColumnsAfter(t.getMaxColumns(),row.length-t.getMaxColumns());\n    if(last===t.getMaxRows())t.insertRowsAfter(last,100);\n    t.getRange(last+1,1,1,row.length).setValues([row]);\n    SpreadsheetApp.flush();\n    return reply_({id:last+1});\n  }catch(_){return reply_({error:'Falha no armazenamento. Confira a implantação e as abas v2.'});}\n  finally{if(lock.hasLock())lock.releaseLock();}\n}\n",'scriptCopied14');
+    el('enable14').onclick=async()=>{
+      try{
+        if(!el('consent14').checked)throw Error('Confirme que este navegador é pessoal.');
+        const b={...await credentials14(),url:el('url14').value.trim()};
+        if(busyCloud)throw Error('Aguarde o envio anterior.');
+        await sync14(b,true);
+      }catch(e){warn14(e)}
+    };
+    el('refresh14').onclick=()=>sync14(bridge);
+    el('remove14').onclick=async()=>{
+      if(working14||!confirm('Remover a conexão automática deste navegador? Guarde a chave antes. Os dados locais e as cópias na planilha serão mantidos.'))return;
+      await persist14(null);bridge=null;clearTimeout(delay14);mode14();
+      localStorage.setItem('msBridgeMode',crypto.randomUUID());
+      el('consent14').checked=false;el('url14').value='';say14('Acesso automático removido.');
+    };
+    window.addEventListener('storage',e=>{
+      if(e.key==='msBridgeMode'){disconnect();bridge=null;clearTimeout(delay14);el('connectNow').disabled=el('bridgeButton').disabled=true;cloudInfo('Conexão alterada em outra aba. Reabra o app.')}
+    });
+    async function start14(){
+      bridge=await read('bridge14');
+      if(!bridge)return resumeDevice();
+      mode14();await sync14(bridge);
+    }
+
     function queueCloud(){
+      if(bridge){
+        say14('Alterações locais pendentes de envio.');
+        clearTimeout(delay14);delay14=setTimeout(()=>sync14(bridge),5000);return;
+      }
       if(!session?.ready){cloudInfo('Salvo apenas neste aparelho · conecte o Google para enviar.');return;}
       clearTimeout(autoTimer);
       cloudInfo('Alterações locais pendentes de envio.');
       autoTimer=setTimeout(()=>pushCloud(session),5000);
     }
     function checkNow(){
+      if(bridge){if(!document.hidden&&navigator.onLine)sync14(bridge);return}
       if(session?.ready&&!busyCloud&&!document.hidden&&navigator.onLine&&!document.querySelector('dialog[open]:not(#sos),div.fixed[id^=modal-]:not(.hidden)'))pushCloud(session);
     }
     window.addEventListener('online',checkNow);
@@ -2210,6 +2448,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     el('sos').addEventListener('close',checkNow);
     el('stopNow').onclick=forgetDevice;
     el('connectNow').onclick=async()=>{
+      if(bridge)return sync14(bridge);
       if(session?.ready)return pushCloud(session);
       await el('btn-cloud').onclick();
       el('drive').classList.add('fast');el('repeat').value='';
@@ -2362,6 +2601,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
     }
     const sheetRows=rows=>rows.map(r=>({values:r.map(v=>({userEnteredValue:{stringValue:String(v)}}))}));
     async function pushCloud(s){
+      if(bridge||working14)return;
       if(!s||s!==session||!s.ready)return;
       if(busyCloud){queueCloud();return}
       if(!navigator.onLine){cloudInfo(s.saved===revision?'Offline · exibindo a cópia local.':'Offline. Envio pendente ao reconectar.');return}
@@ -2555,7 +2795,7 @@ body{margin:0;font-family:system-ui,sans-serif}.hidden,[hidden]{display:none!imp
         navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>el('offline').textContent='App armazenado neste dispositivo. Teste em modo avião.').catch(()=>el('offline').textContent='Abertura offline não confirmada.');
     }
     if(hasRescueData())emergency();
-    resumeDevice().catch(()=>cloudInfo('Conecte o Google para retomar. Ficha local disponível.'));
+    start14().catch(()=>cloudInfo('Conecte o Google para retomar. Ficha local disponível.'));
     })().catch(err=>{
       document.getElementById('healthStatus').textContent='Não foi possível abrir os registros. Não limpe os dados. '+err.message;
       document.querySelector('body > .max-w-4xl').hidden=true;
