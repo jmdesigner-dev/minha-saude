@@ -51,6 +51,6 @@ function doPost(e){
     t.getRange(last+1,1,1,row.length).setValues([row]);
     SpreadsheetApp.flush();
     return reply_({id:last+1});
-  }catch(_){return reply_({error:'Falha no armazenamento. Confira a implantação e as abas v2.'});}
+  } catch (erro) { return reply_({error:'Falha no armazenamento. Confira a implantação e as abas v2.'});}
   finally{if(lock.hasLock())lock.releaseLock();}
 }
